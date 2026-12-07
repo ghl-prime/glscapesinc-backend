@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { endpoint } from '@/core/http/endpoint.js';
 import { currentUserId } from '@/core/middleware/auth.js';
 
+import { mediaSettingsBody, mediaSettingsService } from './media-settings.js';
 import { mediaSchemas } from './media.schema.js';
 import { mediaUsage } from './media.usage.js';
 import { type IncomingFile, mediaService } from './media.service.js';
@@ -16,6 +17,11 @@ export const filesOf = (req: Request): IncomingFile[] => {
 };
 
 export const mediaController = {
+  getSettings: endpoint({}, async () => ({ data: await mediaSettingsService.get() })),
+  updateSettings: endpoint({ body: mediaSettingsBody }, async ({ body, req }) => ({
+    message: 'Media settings saved',
+    data: await mediaSettingsService.update(body, currentUserId(req)),
+  })),
   list: endpoint(mediaSchemas.list, async ({ query }) => mediaService.list(query)),
   upload: endpoint(mediaSchemas.upload, async ({ body, req }) => ({
     status: 201,

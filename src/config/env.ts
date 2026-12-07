@@ -101,6 +101,11 @@ const envSchema = z.object({
 
   // --- Uploads / media
   STORAGE_DRIVER: z.enum(['local']).default('local'),
+  /** GoHighLevel media storage (selectable in Dashboard -> Media settings): private integration token + location. */
+  GHL_PRT: optionalString,
+  GHL_LOCATION_ID: optionalString,
+  /** Optional GHL media folder id for uploads; without it files go to the media library root. */
+  GHL_MEDIA_FOLDER_ID: optionalString,
   UPLOAD_DIR: z.string().default('uploads'),
   UPLOAD_MAX_FILE_SIZE_MB: z.coerce.number().positive().default(10),
   UPLOAD_MAX_BATCH: z.coerce.number().int().positive().default(10),

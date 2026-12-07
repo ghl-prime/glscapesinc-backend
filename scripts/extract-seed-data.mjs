@@ -228,7 +228,8 @@ const projects = projectsSource.projects.map((project) => {
   walk(project.sections);
   const cardIndex = projectsSource.list.cards.findIndex((c) => c.href === project.path);
   const card = projectsSource.list.cards[cardIndex];
-  const cover = card ? imageRef(card.image) : [...images.keys()][0];
+  // Projects without a card on the live /projects/ page get no cover image, so they stay out of the listing.
+  const cover = card ? imageRef(card.image) : undefined;
   const head = categoriesOf(`${project.slug} ${project.title}`.toLowerCase());
   return {
     slug: project.slug,

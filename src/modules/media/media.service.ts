@@ -4,7 +4,9 @@ import { AppError } from '@/core/http/app-error.js';
 import { logger } from '@/core/logger.js';
 import { containsRegex, escapeRegex, pageMeta } from '@/core/utils/text.js';
 import { type ProcessOptions, processImage, uniqueFilename } from '@/services/image.js';
-import { storage } from '@/services/storage/storage.js';
+import { driverFor } from '@/services/storage/storage.js';
+
+import { mediaSettingsService } from './media-settings.js';
 
 import { Folder, Upload, type UploadRecord } from './media.model.js';
 
@@ -50,6 +52,7 @@ const save = async (
         originalSize: file.size,
         originalMimetype: file.mimetype,
       };
+  const storage = await mediaSettingsService.activeDriver();
   const stored = await storage.put({
     buffer: processed.buffer,
     filename: processed.filename,
@@ -141,9 +144,13 @@ const update = async (id: string, input: { alt?: string; folder?: string }, user
   return upload.toJSON();
 };
 
-const removeStored = async (upload: { storageKey?: string | null; filename: string }) => {
+const removeStored = async (upload: {
+  storageKey?: string | null;
+  storageDriver?: string | null;
+  filename: string;
+}) => {
   try {
-    await storage.remove(upload.storageKey || upload.filename);
+    await driverFor(upload.storageDriver).remove(upload.storageKey || upload.filename);
   } catch (error) {
     logger.warn({ err: error, file: upload.filename }, 'Could not delete stored file');
   }

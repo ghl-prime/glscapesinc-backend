@@ -5,9 +5,10 @@ import path from 'node:path';
 import { env } from '@/config/env.js';
 
 /**
- * Pluggable file storage. Only the local-disk driver ships today; an S3 / Cloudinary / GoHighLevel driver only has to
- * implement `StorageDriver` and be returned from `createStorage()` for its STORAGE_DRIVER value. Records keep the
- * driver name and its key, so files stored by different drivers can coexist.
+ * Pluggable file storage: local disk (`local`) and the GoHighLevel media library (`ghl`). Media uploads use the driver
+ * picked in Dashboard -> Media settings (see media-settings.ts); form attachments always stay local (`storage`).
+ * Records keep the driver name and its key, so files stored by different drivers coexist and are deleted by the driver
+ * that stored them (`driverFor`).
  */
 export interface StoredObject {
   /** Driver-specific id used to delete the object later. */
@@ -16,8 +17,10 @@ export interface StoredObject {
   url: string;
 }
 
+export type StorageDriverName = 'local' | 'ghl';
+
 export interface StorageDriver {
-  readonly name: 'local';
+  readonly name: StorageDriverName;
   /**
    * `dir` (optional) is a sub-directory such as `forms` (lowercase letters, digits, `-`, `_`, nested with `/`). Without
    * it the file is written flat, as media uploads are.
@@ -83,14 +86,59 @@ const localDriver = (): StorageDriver => ({
   },
 });
 
-const createStorage = (): StorageDriver => {
-  switch (env.STORAGE_DRIVER) {
-    case 'local':
-      return localDriver();
-  }
+const GHL_API = 'https://services.leadconnectorhq.com';
+const GHL_VERSION = '2021-07-28';
+
+/** True when GHL_PRT and GHL_LOCATION_ID are set, i.e. the `ghl` driver can be selected. */
+export const ghlConfigured = (): boolean => Boolean(env.GHL_PRT && env.GHL_LOCATION_ID);
+
+const ghlRequest = async <T>(method: string, url: string, body?: FormData): Promise<T> => {
+  const response = await fetch(`${GHL_API}${url}`, {
+    method,
+    headers: { Authorization: `Bearer ${env.GHL_PRT}`, Version: GHL_VERSION, Accept: 'application/json' },
+    body,
+    signal: AbortSignal.timeout(120_000),
+  });
+  const text = await response.text();
+  if (!response.ok)
+    throw new Error(
+      `GoHighLevel ${method} ${url.split('?')[0]} failed: ${response.status} ${text.slice(0, 200)}`,
+    );
+  return (text ? JSON.parse(text) : {}) as T;
 };
 
-export const storage = createStorage();
+/**
+ * GoHighLevel media library (POST /medias/upload-file). The key is the GHL file id, the URL the public
+ * files.leadconnectorhq.com link. `dir` is ignored: GHL folders are ids, set with GHL_MEDIA_FOLDER_ID.
+ */
+const ghlDriver = (): StorageDriver => ({
+  name: 'ghl',
+  async put({ buffer, filename, mimetype }) {
+    if (!ghlConfigured()) throw new Error('GoHighLevel storage is not configured (GHL_PRT, GHL_LOCATION_ID)');
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(buffer)], { type: mimetype }), path.basename(filename));
+    form.append('name', path.basename(filename));
+    form.append('hosted', 'false');
+    if (env.GHL_MEDIA_FOLDER_ID) form.append('parentId', env.GHL_MEDIA_FOLDER_ID);
+    const result = await ghlRequest<{ fileId?: string; url?: string }>('POST', '/medias/upload-file', form);
+    if (!result.fileId || !result.url) throw new Error('GoHighLevel upload returned no file id/url');
+    return { key: result.fileId, url: result.url };
+  },
+  async remove(key) {
+    if (!/^[a-f0-9]{24}$/i.test(key)) throw new Error(`Invalid GoHighLevel file id "${key}"`);
+    const query = new URLSearchParams({ altType: 'location', altId: env.GHL_LOCATION_ID ?? '' });
+    await ghlRequest('DELETE', `/medias/${key}?${query.toString()}`);
+  },
+});
+
+const drivers: Record<StorageDriverName, StorageDriver> = { local: localDriver(), ghl: ghlDriver() };
+
+/** Driver by name; unknown/legacy names fall back to local. */
+export const driverFor = (name?: string | null): StorageDriver =>
+  drivers[(name ?? 'local') as StorageDriverName] ?? drivers.local;
+
+/** Default (local) storage: form attachments and anything not routed through Media settings. */
+export const storage = driverFor(env.STORAGE_DRIVER);
 
 /**
  * Stored URLs are host-relative so one record works locally and in production; this prefixes PUBLIC_API_URL for

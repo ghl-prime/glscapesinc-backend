@@ -8,9 +8,12 @@ import { mediaController } from './media.controller.js';
 
 /**
  * /api/v1/admin/media — editor and above. Upload with multipart/form-data: `files` (1..UPLOAD_MAX_BATCH) plus optional
- * `folder`, `alt`, `format` (webp|jpeg|png|avif|original), `quality`, `maxDimension`.
+ * `folder`, `alt`, `format` (webp|jpeg|png|avif|original), `quality`, `maxDimension`. GET/PUT /settings (admin+): where
+ * new uploads are stored (`{ storageProvider: 'local' | 'ghl' }`).
  */
 export const mediaAdminRoutes = Router()
+  .get('/settings', requireRole('admin'), mediaController.getSettings)
+  .put('/settings', requireRole('admin'), mediaController.updateSettings)
   .get('/', mediaController.list)
   .post('/', mediaUpload.array('files', env.UPLOAD_MAX_BATCH), mediaController.upload)
   .post('/folders', mediaController.createFolder)

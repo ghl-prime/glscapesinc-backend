@@ -8,6 +8,7 @@ import {
 } from '@/core/attachments.js';
 import { attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
+import { leadWebhook, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
 import { postWebhook } from '@/services/webhook.js';
@@ -43,9 +44,9 @@ const submit = async (input: CareerEnquirySubmission, meta: RequestMeta, file?: 
     throw error;
   }
 
-  const to = env.CAREERS_NOTIFY_EMAIL ?? env.NOTIFY_EMAIL;
   const email = async () => {
-    if (!to) return;
+    const recipients = await teamRecipients(env.CAREERS_NOTIFY_EMAIL ?? env.NOTIFY_EMAIL);
+    if (!recipients) return;
     const { html, text } = renderEmail({
       heading: 'New career enquiry',
       rows: [
@@ -60,7 +61,8 @@ const submit = async (input: CareerEnquirySubmission, meta: RequestMeta, file?: 
       ],
     });
     await sendMail({
-      to,
+      to: recipients.to,
+      ...(recipients.cc.length ? { cc: recipients.cc } : {}),
       subject: `Career enquiry — ${enquiry.fullName}`,
       text,
       html,
@@ -68,14 +70,16 @@ const submit = async (input: CareerEnquirySubmission, meta: RequestMeta, file?: 
     });
   };
 
+  const hook = await leadWebhook(env.CAREER_WEBHOOK_URL);
   const [webhook] = await Promise.all([
-    postWebhook(env.CAREER_WEBHOOK_URL, {
+    postWebhook(hook.url, {
       ...fields,
       ...(attachment ? { attachmentUrl: attachmentLink(attachment), attachmentName: attachment.name } : {}),
       createdAt: enquiry.createdAt,
       source: 'GLScapes Inc. website',
-    }),
+    }, hook.secret),
     email(),
+    sendCustomerConfirmation({ email: enquiry.email, name: enquiry.fullName }),
   ]);
   if (webhook.status !== 'skipped')
     await CareerEnquiry.updateOne({ _id: enquiry._id }, { $set: { webhook } });

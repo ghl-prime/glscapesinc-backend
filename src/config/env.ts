@@ -108,6 +108,8 @@ const envSchema = z.object({
   GHL_MEDIA_FOLDER_ID: optionalString,
   UPLOAD_DIR: z.string().default('uploads'),
   UPLOAD_MAX_FILE_SIZE_MB: z.coerce.number().positive().default(10),
+  /** Videos are larger than images and documents, so they get their own limit. */
+  UPLOAD_MAX_VIDEO_SIZE_MB: z.coerce.number().positive().default(100),
   UPLOAD_MAX_BATCH: z.coerce.number().int().positive().default(10),
   IMAGE_MAX_DIMENSION: z.coerce.number().int().min(200).max(6000).default(1600),
   IMAGE_WEBP_QUALITY: z.coerce.number().int().min(1).max(100).default(82),

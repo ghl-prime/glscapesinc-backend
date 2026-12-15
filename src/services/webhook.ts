@@ -9,12 +9,16 @@ export interface WebhookDelivery {
 }
 
 /** POSTs JSON to a CRM webhook (e.g. GoHighLevel). Never throws; the delivery result is stored on the record. */
-export const postWebhook = async (url: string | undefined, body: unknown): Promise<WebhookDelivery> => {
+export const postWebhook = async (
+  url: string | undefined,
+  body: unknown,
+  secret?: string,
+): Promise<WebhookDelivery> => {
   if (!url) return { status: 'skipped' };
   try {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(secret ? { 'X-Webhook-Secret': secret } : {}) },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });

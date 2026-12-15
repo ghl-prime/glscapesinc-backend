@@ -34,6 +34,8 @@ export const userSchemas = {
       role: roleSchema.default('editor'),
     }),
   },
+  invite: { body: z.object({ name: personName, email, role: roleSchema.default('editor') }) },
+  resend: { params: idParams },
   get: { params: idParams },
   update: {
     params: idParams,

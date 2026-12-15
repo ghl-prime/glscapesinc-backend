@@ -28,7 +28,11 @@ export interface MediaReference {
 export const mediaUsage = async (id: string) => {
   const upload = await Upload.findById(id).lean();
   if (!upload) throw AppError.notFound('File');
-  const needle = new RegExp(String.raw`/uploads/(?:[^\s"'<>]*/)?${escapeRegex(upload.filename)}(?![\w.-])`);
+  // Files imported from the website (or a CDN) are matched on their path; uploaded files on their unique filename.
+  const needle =
+    upload.storageDriver === 'site'
+      ? new RegExp(`${escapeRegex(upload.url)}(?![\\w.-])`)
+      : new RegExp(String.raw`/uploads/(?:[^\s"'<>]*/)?${escapeRegex(upload.filename)}(?![\w.-])`);
   const refs: MediaReference[] = [];
   const mentions = (value: unknown) => needle.test(JSON.stringify(value ?? ''));
 

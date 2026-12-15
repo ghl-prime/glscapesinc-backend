@@ -1,4 +1,7 @@
+import { randomBytes } from 'node:crypto';
+
 import { AppError } from '@/core/http/app-error.js';
+import { authService } from '@/modules/auth/auth.service.js';
 import { hashPassword } from '@/core/utils/password.js';
 import { containsRegex, exactRegex, pageMeta } from '@/core/utils/text.js';
 
@@ -57,6 +60,31 @@ const create = async (actor: Actor, input: CreateUserInput) => {
   return user.toJSON();
 };
 
+/** Creates the account without a usable password and emails a link where the person chooses their own. */
+const invite = async (actor: Actor, input: { name: string; email: string; role: Role }) => {
+  assertCanManage(actor, input.role);
+  if (await User.exists({ email: exactRegex(input.email) })) {
+    throw AppError.conflict('An account with this email already exists');
+  }
+  const user = await User.create({
+    name: input.name,
+    email: input.email,
+    role: input.role,
+    password: await hashPassword(randomBytes(24).toString('hex')),
+  });
+  const inviter = await User.findById(actor.userId).select('name email').lean();
+  const sent = await authService.sendInvite(String(user._id), inviter?.name || inviter?.email || 'An administrator');
+  return { user: user.toJSON(), ...sent };
+};
+
+const resendInvite = async (actor: Actor, id: string) => {
+  const user = await User.findById(id);
+  if (!user) throw AppError.notFound('User');
+  assertCanManage(actor, user.role);
+  const inviter = await User.findById(actor.userId).select('name email').lean();
+  return authService.sendInvite(id, inviter?.name || inviter?.email || 'An administrator');
+};
+
 const update = async (actor: Actor, id: string, input: UpdateUserInput) => {
   const user = await User.findById(id);
   if (!user) throw AppError.notFound('User');
@@ -104,4 +132,4 @@ const remove = async (actor: Actor, id: string) => {
   await user.deleteOne();
 };
 
-export const userService = { list, get, create, update, resetPassword, remove };
+export const userService = { list, get, create, invite, resendInvite, update, resetPassword, remove };

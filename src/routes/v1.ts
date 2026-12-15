@@ -31,6 +31,7 @@ import {
   testimonialAdminRoutes,
   testimonialPublicRoutes,
 } from '@/modules/testimonials/testimonial.routes.js';
+import { integrationAdminRoutes } from '@/modules/integrations/integration.routes.js';
 import { userAdminRoutes } from '@/modules/users/user.routes.js';
 
 /**
@@ -58,6 +59,7 @@ const adminApi = Router()
   .use('/gallery', editor, galleryAdminRoutes)
   .use('/media', editor, mediaAdminRoutes)
   // Customer requests (personal data), settings, accounts (admin+)
+  .use('/integrations', admin, integrationAdminRoutes)
   .use('/estimates', admin, estimateAdminRoutes)
   .use('/bookings', admin, bookingAdminRoutes)
   .use('/contacts', admin, contactAdminRoutes)

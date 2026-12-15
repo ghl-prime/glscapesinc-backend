@@ -19,6 +19,18 @@ export const userController = {
     message: 'Account created',
     data: await userService.create(actorOf(req), body),
   })),
+  invite: endpoint(userSchemas.invite, async ({ body, req }) => {
+    const result = await userService.invite(actorOf(req), body);
+    return {
+      status: 201,
+      message: result.emailSent ? `Invitation sent to ${body.email}` : 'Account created, but the email could not be sent',
+      data: result,
+    };
+  }),
+  resendInvite: endpoint(userSchemas.resend, async ({ params, req }) => {
+    const result = await userService.resendInvite(actorOf(req), params.id);
+    return { message: result.emailSent ? 'Invitation sent again' : 'The email could not be sent', data: result };
+  }),
   update: endpoint(userSchemas.update, async ({ params, body, req }) => ({
     message: 'Account updated',
     data: await userService.update(actorOf(req), params.id, body),

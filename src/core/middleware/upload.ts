@@ -28,12 +28,19 @@ const DOCUMENT_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
 
+const VIDEO_TYPES = /^video\/(mp4|quicktime|webm|x-m4v)$/;
+
+/** Multer only has one size limit, so it uses the video one; the library service enforces the smaller limit for the rest. */
 export const mediaUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: env.UPLOAD_MAX_FILE_SIZE_MB * 1024 * 1024, files: env.UPLOAD_MAX_BATCH },
+  limits: {
+    fileSize: Math.max(env.UPLOAD_MAX_FILE_SIZE_MB, env.UPLOAD_MAX_VIDEO_SIZE_MB) * 1024 * 1024,
+    files: env.UPLOAD_MAX_BATCH,
+  },
   fileFilter: (_req, file, callback) => {
-    if (IMAGE_TYPES.test(file.mimetype) || DOCUMENT_TYPES.has(file.mimetype)) callback(null, true);
-    else callback(new AppError(415, 'Upload an image, PDF or Word document'));
+    if (IMAGE_TYPES.test(file.mimetype) || VIDEO_TYPES.test(file.mimetype) || DOCUMENT_TYPES.has(file.mimetype))
+      callback(null, true);
+    else callback(new AppError(415, 'Upload an image, video, PDF or Word document'));
   },
 });
 

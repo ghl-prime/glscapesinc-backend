@@ -10,6 +10,7 @@ import {
 import { AppError } from '@/core/http/app-error.js';
 import { attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
+import { leadWebhook, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
 import { postWebhook } from '@/services/webhook.js';
@@ -50,8 +51,8 @@ const notify = async (estimate: {
   formName?: string | null;
   attachment?: { url?: string; name?: string } | null;
 }) => {
-  const to = env.ESTIMATE_NOTIFY_EMAIL ?? env.NOTIFY_EMAIL;
-  if (!to) return;
+  const recipients = await teamRecipients(env.ESTIMATE_NOTIFY_EMAIL ?? env.NOTIFY_EMAIL);
+  if (!recipients) return;
   const { html, text } = renderEmail({
     heading: 'New estimate request',
     rows: [
@@ -69,7 +70,8 @@ const notify = async (estimate: {
     ],
   });
   await sendMail({
-    to,
+    to: recipients.to,
+    ...(recipients.cc.length ? { cc: recipients.cc } : {}),
     subject: `Estimate request: ${fullName(estimate)}${estimate.serviceType ? ` (${estimate.serviceType})` : ''}`,
     text,
     html,
@@ -97,8 +99,9 @@ const submit = async (input: EstimateSubmission, meta: RequestMeta, file?: Incom
     await removeAttachment(attachment);
     throw error;
   }
+  const hook = await leadWebhook(env.ESTIMATE_WEBHOOK_URL);
   const [webhook] = await Promise.all([
-    postWebhook(env.ESTIMATE_WEBHOOK_URL, {
+    postWebhook(hook.url, {
       name: fullName(estimate),
       email: estimate.email,
       phone: estimate.phone,
@@ -113,8 +116,9 @@ const submit = async (input: EstimateSubmission, meta: RequestMeta, file?: Incom
       pageUrl: estimate.pageUrl,
       createdAt: estimate.createdAt,
       source: 'GLScapes website',
-    }),
+    }, hook.secret),
     notify({ ...estimate.toObject(), attachment }),
+    sendCustomerConfirmation({ email: estimate.email, name: fullName(estimate) }),
   ]);
   if (webhook.status !== 'skipped') await Estimate.updateOne({ _id: estimate._id }, { $set: { webhook } });
   return { id: String(estimate._id) };

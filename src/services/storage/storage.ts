@@ -17,7 +17,7 @@ export interface StoredObject {
   url: string;
 }
 
-export type StorageDriverName = 'local' | 'ghl';
+export type StorageDriverName = 'local' | 'ghl' | 'site';
 
 export interface StorageDriver {
   readonly name: StorageDriverName;
@@ -131,7 +131,25 @@ const ghlDriver = (): StorageDriver => ({
   },
 });
 
-const drivers: Record<StorageDriverName, StorageDriver> = { local: localDriver(), ghl: ghlDriver() };
+/**
+ * Files that already live in the website's own `public/` folder or on a CDN (imported into the library as records).
+ * The library only references them: removing a record never deletes the file itself.
+ */
+const siteDriver = (): StorageDriver => ({
+  name: 'site',
+  put() {
+    return Promise.reject(new Error('The site driver only references existing files'));
+  },
+  remove() {
+    return Promise.resolve();
+  },
+});
+
+const drivers: Record<StorageDriverName, StorageDriver> = {
+  local: localDriver(),
+  ghl: ghlDriver(),
+  site: siteDriver(),
+};
 
 /** Driver by name; unknown/legacy names fall back to local. */
 export const driverFor = (name?: string | null): StorageDriver =>

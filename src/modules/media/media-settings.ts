@@ -2,7 +2,7 @@ import { type InferSchemaType, Schema, model } from 'mongoose';
 import { z } from 'zod';
 
 import { AppError } from '@/core/http/app-error.js';
-import { type StorageDriver, driverFor, ghlConfigured } from '@/services/storage/storage.js';
+import { type StorageDriver, driverFor, ghlConfigured, siteWritable } from '@/services/storage/storage.js';
 
 /**
  * Media settings (Dashboard -> Media settings): where new media-library uploads (images, PDFs, Word files) are stored —
@@ -66,7 +66,9 @@ const activeDriver = async (): Promise<StorageDriver> => {
     const doc = await MediaSettings.findOne({ key: KEY }).select('storageProvider').lean();
     cached = { provider: doc?.storageProvider ?? 'local', at: Date.now() };
   }
-  return driverFor(cached.provider === 'ghl' && !ghlConfigured() ? 'local' : cached.provider);
+  if (cached.provider === 'ghl' && ghlConfigured()) return driverFor('ghl');
+  // Default: write into the website's public folder when it is on this machine, else the backend /uploads folder.
+  return driverFor(siteWritable() ? 'site' : 'local');
 };
 
 export const mediaSettingsService = { get, update, activeDriver };

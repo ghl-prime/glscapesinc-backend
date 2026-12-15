@@ -10,10 +10,10 @@ import {
 import { AppError } from '@/core/http/app-error.js';
 import { attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
-import { leadWebhook, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
+import { estimatePayload } from '@/modules/integrations/lead-payloads.js';
+import { deliverLead, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
-import { postWebhook } from '@/services/webhook.js';
 
 import { Estimate } from './estimate.model.js';
 import { type EstimateSubmission, estimateSubmission } from './estimate.schema.js';
@@ -80,7 +80,7 @@ const notify = async (estimate: {
 };
 
 /** Stores the request first (honeypot hits are kept as spam), then forwards it; neither hook can fail the request. */
-const submit = async (input: EstimateSubmission, meta: RequestMeta, file?: IncomingAttachment) => {
+const submit = async (input: EstimateSubmission, meta: RequestMeta, file?: IncomingAttachment, formKey = 'get-a-estimate') => {
   const { website, pageUrl, ...fields } = input;
   if (website) {
     const spam = await Estimate.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl, status: 'spam' });
@@ -99,24 +99,14 @@ const submit = async (input: EstimateSubmission, meta: RequestMeta, file?: Incom
     await removeAttachment(attachment);
     throw error;
   }
-  const hook = await leadWebhook(env.ESTIMATE_WEBHOOK_URL);
   const [webhook] = await Promise.all([
-    postWebhook(hook.url, {
-      name: fullName(estimate),
-      email: estimate.email,
-      phone: estimate.phone,
-      address: estimate.address,
-      locationType: estimate.locationType,
-      contactMethod: estimate.contactMethod,
-      serviceType: estimate.serviceType,
-      budget: estimate.budget,
-      message: estimate.message,
-      form: estimate.formName,
-      attachment: attachmentLink(attachment),
-      pageUrl: estimate.pageUrl,
-      createdAt: estimate.createdAt,
-      source: 'GLScapes website',
-    }, hook.secret),
+    deliverLead({
+      formKey,
+      formName: estimate.formName || formKey,
+      leadName: fullName(estimate),
+      envUrl: env.ESTIMATE_WEBHOOK_URL,
+      payload: estimatePayload({ ...estimate.toObject(), attachmentUrl: attachmentLink(attachment) }),
+    }),
     notify({ ...estimate.toObject(), attachment }),
     sendCustomerConfirmation({ email: estimate.email, name: fullName(estimate) }),
   ]);

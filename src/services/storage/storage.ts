@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -135,13 +136,39 @@ const ghlDriver = (): StorageDriver => ({
  * Files that already live in the website's own `public/` folder or on a CDN (imported into the library as records).
  * The library only references them: removing a record never deletes the file itself.
  */
+/** Website `public/` folder, or null when it is not on this machine. */
+const sitePublicRoot = (): string | null => {
+  const dir = path.resolve(env.SITE_PUBLIC_DIR ?? path.join(process.cwd(), '..', 'glscapesinc-frontend', 'public'));
+  return existsSync(dir) ? dir : null;
+};
+
+/** True when new uploads can be written into the frontend's public folder. */
+export const siteWritable = (): boolean => sitePublicRoot() !== null;
+
+const SITE_UPLOAD_DIR = 'images/uploads';
+
+/**
+ * The website's own `public/` folder. New uploads are written to `public/images/uploads/<name>` and served by the
+ * frontend as `/images/uploads/<name>`. Imported site photos are only referenced: removing a record deletes a file
+ * only when it lives in `images/uploads`.
+ */
 const siteDriver = (): StorageDriver => ({
   name: 'site',
-  put() {
-    return Promise.reject(new Error('The site driver only references existing files'));
+  async put({ buffer, filename }) {
+    const root = sitePublicRoot();
+    if (!root) throw new Error('The frontend public folder was not found (set SITE_PUBLIC_DIR)');
+    const key = safeKey(filename);
+    const dir = path.resolve(root, ...SITE_UPLOAD_DIR.split('/'));
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, key), buffer, { flag: 'wx' });
+    return { key: `${SITE_UPLOAD_DIR}/${key}`, url: `/${SITE_UPLOAD_DIR}/${key}` };
   },
-  remove() {
-    return Promise.resolve();
+  async remove(key) {
+    const root = sitePublicRoot();
+    if (!root || !key.startsWith(`${SITE_UPLOAD_DIR}/`)) return;
+    const name = key.slice(SITE_UPLOAD_DIR.length + 1);
+    if (!SAFE_SEGMENT.test(name) || name.includes('..')) return;
+    await rm(path.resolve(root, ...SITE_UPLOAD_DIR.split('/'), name), { force: true });
   },
 });
 

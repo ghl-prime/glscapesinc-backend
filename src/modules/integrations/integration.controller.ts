@@ -7,6 +7,7 @@ import { mailStatus, sendMailStrict } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
 import { postWebhook } from '@/services/webhook.js';
 
+import { formHubService } from './form-hub.service.js';
 import { integrationSchemas } from './integration.schema.js';
 import { getConfig, integrationService } from './integration.service.js';
 
@@ -77,6 +78,20 @@ export const integrationController = {
       return { message: 'The test email could not be sent', data: { ok: false, error: errorText(error) } };
     }
   }),
+
+  forms: endpoint({}, async () => ({ data: await formHubService.list() })),
+
+  saveForm: endpoint(integrationSchemas.form, async ({ params, body }) => ({
+    message: 'Form webhook saved',
+    data: await formHubService.update(params.key, body),
+  })),
+
+  testForm: endpoint(integrationSchemas.formKey, async ({ params }) => {
+    const result = await formHubService.test(params.key);
+    return { message: result.ok ? 'Test lead delivered' : 'The test lead was not delivered', data: result };
+  }),
+
+  webhookLogs: endpoint(integrationSchemas.logs, async ({ query }) => ({ data: await formHubService.logs(query) })),
 
   testWebhook: endpoint({ body: z.object({}).strict().optional() }, async () => {
     const { webhook } = await getConfig();

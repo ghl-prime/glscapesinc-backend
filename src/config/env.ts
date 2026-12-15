@@ -107,6 +107,12 @@ const envSchema = z.object({
   /** Optional GHL media folder id for uploads; without it files go to the media library root. */
   GHL_MEDIA_FOLDER_ID: optionalString,
   UPLOAD_DIR: z.string().default('uploads'),
+  /**
+   * The frontend's `public/` folder. When it exists, new media-library uploads are written to `<dir>/images/uploads/`
+   * and served by the website itself as `/images/uploads/<file>` (same place as the imported site photos).
+   * Default: the sibling `glscapesinc-frontend/public` folder.
+   */
+  SITE_PUBLIC_DIR: optionalString,
   UPLOAD_MAX_FILE_SIZE_MB: z.coerce.number().positive().default(10),
   /** Videos are larger than images and documents, so they get their own limit. */
   UPLOAD_MAX_VIDEO_SIZE_MB: z.coerce.number().positive().default(100),

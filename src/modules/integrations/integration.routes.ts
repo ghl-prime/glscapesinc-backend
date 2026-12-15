@@ -11,4 +11,8 @@ export const integrationAdminRoutes = Router()
   .put('/webhook', integrationController.saveWebhook)
   .post('/mail/test', integrationController.testMail)
   .post('/customer-email/test', integrationController.testCustomerEmail)
-  .post('/webhook/test', integrationController.testWebhook);
+  .post('/webhook/test', integrationController.testWebhook)
+  .get('/forms', integrationController.forms)
+  .put('/forms/:key', integrationController.saveForm)
+  .post('/forms/:key/test', integrationController.testForm)
+  .get('/webhook-logs', integrationController.webhookLogs);

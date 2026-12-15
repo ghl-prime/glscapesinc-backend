@@ -33,7 +33,7 @@ const listAdmin = async (query: { page: number; limit: number; search?: string; 
   };
   const [data, total] = await Promise.all([
     Service.find(filter)
-      .select('slug path title summary order isPublished updatedAt')
+      .select('slug path title summary order isPublished updatedAt hero.image')
       .sort({ order: 1, title: 1 })
       .skip((query.page - 1) * query.limit)
       .limit(query.limit)

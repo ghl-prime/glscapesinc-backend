@@ -2,6 +2,7 @@ import { env } from '@/config/env.js';
 import { AppError } from '@/core/http/app-error.js';
 import { createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
+import { leadWebhook, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
 import { postWebhook } from '@/services/webhook.js';
@@ -21,8 +22,8 @@ const notify = async (booking: {
   preferredTime?: string | null;
   message?: string | null;
 }) => {
-  const to = env.BOOKING_NOTIFY_EMAIL ?? env.NOTIFY_EMAIL;
-  if (!to) return;
+  const recipients = await teamRecipients(env.BOOKING_NOTIFY_EMAIL ?? env.NOTIFY_EMAIL);
+  if (!recipients) return;
   const { html, text } = renderEmail({
     heading: 'New booking request',
     rows: [
@@ -37,7 +38,8 @@ const notify = async (booking: {
     ],
   });
   await sendMail({
-    to,
+    to: recipients.to,
+    ...(recipients.cc.length ? { cc: recipients.cc } : {}),
     subject: `Booking request: ${booking.name} on ${day(booking.preferredDate)}`,
     text,
     html,
@@ -53,8 +55,9 @@ const submit = async (input: BookingSubmission, meta: RequestMeta) => {
     return { id: String(spam._id) };
   }
   const booking = await Booking.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl });
+  const hook = await leadWebhook(env.BOOKING_WEBHOOK_URL);
   const [webhook] = await Promise.all([
-    postWebhook(env.BOOKING_WEBHOOK_URL, {
+    postWebhook(hook.url, {
       name: booking.name,
       email: booking.email,
       phone: booking.phone,
@@ -66,8 +69,9 @@ const submit = async (input: BookingSubmission, meta: RequestMeta) => {
       pageUrl: booking.pageUrl,
       createdAt: booking.createdAt,
       source: 'GLScapes website',
-    }),
+    }, hook.secret),
     notify(booking),
+    sendCustomerConfirmation({ email: booking.email, name: booking.name }),
   ]);
   if (webhook.status !== 'skipped') await Booking.updateOne({ _id: booking._id }, { $set: { webhook } });
   return { id: String(booking._id) };

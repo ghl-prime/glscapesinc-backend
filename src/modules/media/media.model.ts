@@ -17,6 +17,8 @@ const uploadSchema = new Schema(
     height: Number,
     originalSize: Number,
     originalMimetype: String,
+    /** Still frame for videos (a site-relative or absolute image URL). */
+    poster: { type: String, trim: true, default: '' },
     alt: { type: String, trim: true, default: '' },
     folder: { type: String, trim: true, default: '', index: true },
     storageDriver: { type: String, default: 'local' },

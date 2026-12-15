@@ -26,7 +26,8 @@ export const mediaSchemas = {
   list: {
     query: pagination(24, 100).extend({
       search: searchTerm,
-      type: z.enum(['image', 'application']).optional(),
+      type: z.enum(['image', 'video', 'application']).optional(),
+      sort: z.enum(['newest', 'oldest', 'name', 'size']).optional(),
       /** `__none__` selects files outside any folder. */
       folder: z.string().trim().max(200).optional(),
     }),
@@ -50,6 +51,19 @@ export const mediaSchemas = {
       .refine((v) => Object.keys(v).length > 0, 'Nothing to update'),
   },
   byId: { params: idParams },
+  remove: { params: idParams, query: z.object({ force: z.enum(['true', 'false']).optional() }) },
+  bulkMove: {
+    body: z.object({ ids: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).min(1).max(500), folder: folderPath }),
+  },
+  bulkRemove: {
+    body: z.object({
+      ids: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).min(1).max(500),
+      force: z.boolean().optional(),
+    }),
+  },
+  moveFolder: {
+    body: z.object({ from: folderPath.pipe(z.string().min(1)), to: folderPath.pipe(z.string().min(1)) }),
+  },
   createFolder: { body: z.object({ path: folderPath.pipe(z.string().min(1, 'Enter a folder name')) }) },
   deleteFolder: {
     query: z.object({

@@ -20,7 +20,7 @@ const getPublic = async (slug: string) => {
 };
 
 const listAdmin = () =>
-  Page.find().select('slug title path status updatedAt updatedBy').sort({ slug: 1 }).lean();
+  Page.find().select('slug title path status updatedAt updatedBy sections').sort({ slug: 1 }).lean();
 
 const getAdmin = async (slug: string) => {
   const page = await Page.findOne({ slug }).lean();

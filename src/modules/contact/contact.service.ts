@@ -1,6 +1,7 @@
 import { env } from '@/config/env.js';
 import { createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
+import { leadWebhook, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
 import { postWebhook } from '@/services/webhook.js';
@@ -21,7 +22,8 @@ const notify = async (contact: {
   urgency?: string | null;
   message: string;
 }) => {
-  if (!env.NOTIFY_EMAIL) return;
+  const recipients = await teamRecipients(env.NOTIFY_EMAIL);
+  if (!recipients) return;
   const { html, text } = renderEmail({
     heading: 'New contact form message',
     rows: [
@@ -35,7 +37,8 @@ const notify = async (contact: {
     ],
   });
   await sendMail({
-    to: env.NOTIFY_EMAIL,
+    to: recipients.to,
+    ...(recipients.cc.length ? { cc: recipients.cc } : {}),
     subject: `Contact form: ${fullName(contact)}`,
     text,
     html,
@@ -52,8 +55,9 @@ const submit = async (input: ContactSubmission, meta: RequestMeta) => {
     return { id: String(spam._id) };
   }
   const contact = await Contact.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl });
+  const hook = await leadWebhook(env.CONTACT_WEBHOOK_URL);
   const [webhook] = await Promise.all([
-    postWebhook(env.CONTACT_WEBHOOK_URL, {
+    postWebhook(hook.url, {
       name: fullName(contact),
       email: contact.email,
       phone: contact.phone,
@@ -64,8 +68,9 @@ const submit = async (input: ContactSubmission, meta: RequestMeta) => {
       pageUrl: contact.pageUrl,
       createdAt: contact.createdAt,
       source: 'GLScapes website',
-    }),
+    }, hook.secret),
     notify(contact),
+    sendCustomerConfirmation({ email: contact.email, name: contact.firstName }),
   ]);
   if (webhook.status !== 'skipped') await Contact.updateOne({ _id: contact._id }, { $set: { webhook } });
   return { id: String(contact._id) };

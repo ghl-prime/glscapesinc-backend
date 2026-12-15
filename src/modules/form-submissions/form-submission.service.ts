@@ -14,6 +14,7 @@ import { contactService } from '@/modules/contact/contact.service.js';
 import { ESTIMATE_FORM_KEYS, estimateFromAnswers, estimateService } from '@/modules/estimates/estimate.service.js';
 import { type InboxRow, attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
+import { leadWebhook, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
 import { postWebhook } from '@/services/webhook.js';
@@ -65,8 +66,9 @@ const deliver = async (submissionId: string) => {
   const submission = await FormSubmission.findById(submissionId);
   if (!submission) throw AppError.notFound('Submission');
   const setting = await settingFor(submission.formKey, submission.formName);
-  const url = setting.webhookEnabled && setting.webhookUrl ? setting.webhookUrl : undefined;
-  const webhook = await postWebhook(url, webhookBody(submission));
+  const own = setting.webhookEnabled && setting.webhookUrl ? setting.webhookUrl : undefined;
+  const shared = own ? {} : await leadWebhook();
+  const webhook = await postWebhook(own ?? shared.url, webhookBody(submission), own ? undefined : shared.secret);
   submission.set({ webhook });
   await submission.save();
   return { submission, setting, webhook };
@@ -126,7 +128,8 @@ const submit = async (input: FormSubmissionInput, meta: RequestMeta, file?: Inco
     meta,
   );
 
-  const to = setting.notifyEmail || (mirrored ? undefined : env.NOTIFY_EMAIL);
+  const team = setting.notifyEmail ? null : mirrored ? null : await teamRecipients(env.NOTIFY_EMAIL);
+  const to = setting.notifyEmail || team?.to;
   if (to) {
     const { html, text } = renderEmail({
       heading: `New submission: ${submission.formName}`,
@@ -135,7 +138,13 @@ const submit = async (input: FormSubmissionInput, meta: RequestMeta, file?: Inco
         ...(attachment ? [['Attachment', attachmentSummary(attachment)] as [string, string]] : []),
       ],
     });
-    await sendMail({ to, subject: `Website form: ${submission.formName}`, text, html });
+    await sendMail({
+      to,
+      ...(team?.cc.length ? { cc: team.cc } : {}),
+      subject: `Website form: ${submission.formName}`,
+      text,
+      html,
+    });
   }
   return { id: String(submission._id) };
 };

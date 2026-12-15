@@ -57,7 +57,7 @@ const resetLinkBase = () => env.ADMIN_URL ?? env.FRONTEND_URL ?? 'http://localho
 
 /** Same reply whether or not the account exists. */
 const forgotPassword = async (emailAddress: string) => {
-  if (!isMailConfigured()) {
+  if (!(await isMailConfigured())) {
     throw new AppError(
       503,
       'Password reset emails are not set up. Ask an administrator to reset your password.',
@@ -92,6 +92,34 @@ const forgotPassword = async (emailAddress: string) => {
   });
   if (!sent)
     throw new AppError(502, 'We could not send the email right now. Please try again in a few minutes.');
+};
+
+const INVITE_TTL_DAYS = 7;
+
+/**
+ * Emails a new team member a link to choose their own password (the same one-time token as a password reset, valid
+ * for 7 days). Returns the link too, so an admin can copy it when email is not set up.
+ */
+const sendInvite = async (userId: string, invitedBy: string) => {
+  const user = await User.findById(userId).select('+passwordResetTokenHash +passwordResetExpires');
+  if (!user) throw AppError.notFound('User');
+  const token = randomBytes(32).toString('hex');
+  user.passwordResetTokenHash = hashToken(token);
+  user.passwordResetExpires = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60_000);
+  await user.save();
+
+  const url = `${resetLinkBase()}/reset-password?token=${token}&invite=1`;
+  const { html, text } = renderEmail({
+    heading: 'You have been invited to the GLScapes Inc. dashboard',
+    paragraphs: [
+      `Hi ${user.name || 'there'},`,
+      `${invitedBy} added you as ${user.role === 'super_admin' ? 'a super admin' : `an ${user.role}`} of the GLScapes Inc. website dashboard. Choose a password to activate your account.`,
+    ],
+    button: { label: 'Accept invitation', url },
+    notes: [`This link works once and expires in ${INVITE_TTL_DAYS} days.`, 'If you were not expecting this, you can ignore this email.'],
+  });
+  const emailSent = await sendMail({ to: user.email, subject: 'You are invited to the GLScapes Inc. dashboard', text, html });
+  return { emailSent, inviteUrl: url };
 };
 
 const findByResetToken = (token: string) =>
@@ -153,6 +181,7 @@ export const authService = {
   refresh,
   revokeSessions,
   forgotPassword,
+  sendInvite,
   checkResetToken,
   resetPassword,
   getMe,

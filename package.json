@@ -19,6 +19,7 @@
     "format:check": "prettier --check .",
     "seed": "tsx src/scripts/seed.ts",
     "seed:reset": "tsx src/scripts/seed.ts --reset",
+    "media:import": "tsx src/scripts/import-site-media.ts",
     "seed:validate": "tsx src/scripts/seed.ts --validate-only",
     "seed:extract": "node scripts/extract-seed-data.mjs",
     "seed:prod": "node dist/scripts/seed.js"

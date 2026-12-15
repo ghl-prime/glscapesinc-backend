@@ -33,10 +33,22 @@ export const mediaController = {
     data: await mediaService.update(params.id, body, currentUserId(req)),
   })),
   usage: endpoint(mediaSchemas.byId, async ({ params }) => ({ data: await mediaUsage(params.id) })),
-  remove: endpoint(mediaSchemas.byId, async ({ params }) => {
-    await mediaService.remove(params.id);
+  remove: endpoint(mediaSchemas.remove, async ({ params, query }) => {
+    await mediaService.remove(params.id, query.force === 'true');
     return { message: 'File deleted', data: null };
   }),
+  bulkMove: endpoint(mediaSchemas.bulkMove, async ({ body, req }) => ({
+    message: 'Files moved',
+    data: await mediaService.bulkMove(body.ids, body.folder, currentUserId(req)),
+  })),
+  bulkRemove: endpoint(mediaSchemas.bulkRemove, async ({ body }) => ({
+    message: 'Files deleted',
+    data: await mediaService.bulkRemove(body.ids, body.force ?? false),
+  })),
+  moveFolder: endpoint(mediaSchemas.moveFolder, async ({ body, req }) => ({
+    message: 'Folder moved',
+    data: await mediaService.moveFolder(body.from, body.to, currentUserId(req)),
+  })),
   createFolder: endpoint(mediaSchemas.createFolder, async ({ body, req }) => ({
     status: 201,
     message: 'Folder created',

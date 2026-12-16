@@ -106,6 +106,27 @@ const envSchema = z.object({
   GHL_LOCATION_ID: optionalString,
   /** Optional GHL media folder id for uploads; without it files go to the media library root. */
   GHL_MEDIA_FOLDER_ID: optionalString,
+  /**
+   * GoHighLevel CRM: every website form creates or updates a contact (matched by email, then phone) through the API,
+   * with its custom fields (services/ghl). On by default when GHL_PRT and GHL_LOCATION_ID are set.
+   */
+  GHL_CRM_SYNC: bool.default(true),
+  /** Tags added to every synced contact (comma-separated). Form and service tags are added on top. */
+  GHL_CONTACT_TAGS: z
+    .string()
+    .default('website_new_lead')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    ),
+  /** Contact "Source" set when the website creates a contact (an existing contact keeps its original source). */
+  GHL_CONTACT_SOURCE: z.string().trim().default('GLScapes Website'),
+  /** Create the website's custom fields in GHL when they are missing (needs the locations/customFields.write scope). */
+  GHL_CREATE_CUSTOM_FIELDS: bool.default(true),
+  /** Contact custom-field folder the website's new fields are created in (created when missing). */
+  GHL_CUSTOM_FIELD_FOLDER: z.string().trim().default('Website Lead Info'),
   UPLOAD_DIR: z.string().default('uploads'),
   /**
    * The frontend's `public/` folder. When it exists, new media-library uploads are written to `<dir>/images/uploads/`

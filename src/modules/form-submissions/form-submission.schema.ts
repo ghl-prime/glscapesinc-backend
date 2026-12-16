@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { honeypot, jsonField, optionalText } from '@/core/submissions.js';
+import { attributionField, honeypot, jsonField, optionalText } from '@/core/submissions.js';
 import { idParams } from '@/core/validation/common.js';
 
 const formKey = z
@@ -45,6 +45,7 @@ export const formSubmissionSchemas = {
           .max(100),
       ),
       pageUrl: optionalText(500),
+      ...attributionField,
       ...honeypot,
     }),
   },

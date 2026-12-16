@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { checkboxTrue, honeypot, optionalText, phoneNumber } from '@/core/submissions.js';
+import { attributionField, checkboxTrue, honeypot, optionalText, phoneNumber } from '@/core/submissions.js';
 
 /**
  * "Become Part of Our Family" job enquiries from /career. The live page embeds a LeadConnector application form; this
@@ -23,6 +23,7 @@ export const careerEnquirySchemas = {
         .or(z.literal('').transform(() => undefined)),
       terms: checkboxTrue('Please agree to the terms and conditions.'),
       pageUrl: optionalText(500),
+      ...attributionField,
       ...honeypot,
     }),
   },

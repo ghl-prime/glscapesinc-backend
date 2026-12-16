@@ -2,6 +2,7 @@ import { env } from '@/config/env.js';
 import { createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
 import { contactPayload } from '@/modules/integrations/lead-payloads.js';
+import { queueCrmSync } from '@/services/ghl/index.js';
 import { deliverLead, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
@@ -46,8 +47,11 @@ const notify = async (contact: {
   });
 };
 
-/** Stores the message first, then forwards it (CRM webhook + email). Neither can fail the request. */
-const submit = async (input: ContactSubmission, meta: RequestMeta) => {
+/**
+ * Stores the message first, then forwards it (GoHighLevel contact, CRM webhook, email). None can fail the request.
+ * `crm: false` when POST /forms already syncs this lead to GoHighLevel.
+ */
+const submit = async (input: ContactSubmission, meta: RequestMeta, options: { crm?: boolean } = {}) => {
   const { website, pageUrl, ...fields } = input;
   // Honeypot filled: keep the message for review as spam (no webhook or email) instead of losing it.
   if (website) {
@@ -55,6 +59,40 @@ const submit = async (input: ContactSubmission, meta: RequestMeta) => {
     return { id: String(spam._id) };
   }
   const contact = await Contact.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl });
+  if (options.crm !== false) {
+    queueCrmSync(
+      {
+        formKey: 'contact-us',
+        formName: 'Contact Us',
+        submissionId: String(contact._id),
+        submittedAt: contact.createdAt,
+        firstName: contact.firstName,
+        lastName: contact.lastName,
+        email: contact.email,
+        phone: contact.phone,
+        address: contact.address,
+        details: {
+          budget: contact.budget,
+          timeline: contact.urgency,
+          message: contact.message,
+          smsConsent: fields.smsConsent ? 'Yes' : undefined,
+        },
+        answers: [
+          { label: 'First Name', value: contact.firstName },
+          { label: 'Last Name', value: contact.lastName ?? '' },
+          { label: 'Email', value: contact.email },
+          { label: 'Phone', value: contact.phone },
+          { label: 'Address', value: contact.address ?? '' },
+          { label: 'Estimated budget', value: contact.budget ?? '' },
+          { label: 'How soon do you need this service?', value: contact.urgency ?? '' },
+          { label: 'Comments', value: contact.message ?? '' },
+        ],
+        meta: { ...meta, pageUrl: contact.pageUrl },
+        attribution: fields.attribution,
+      },
+      (crm) => Contact.updateOne({ _id: contact._id }, { $set: { crm } }),
+    );
+  }
   const [webhook] = await Promise.all([
     deliverLead({
       formKey: 'contact-us',

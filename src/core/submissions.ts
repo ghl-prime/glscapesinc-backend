@@ -42,6 +42,23 @@ export const triageFieldsFor = (statuses: readonly string[]) => ({
       { _id: false },
     ),
   },
+  /** Where the visitor came from (UTM tags, ad click ids, landing page, referrer), as sent by the website. */
+  attribution: { type: Schema.Types.Mixed },
+  /** GoHighLevel contact sync (services/ghl): created / updated contact, or why it failed. */
+  crm: {
+    type: new Schema(
+      {
+        status: { type: String, enum: ['created', 'updated', 'failed', 'skipped'], default: 'skipped' },
+        contactId: String,
+        matchedBy: String,
+        fieldsSet: Number,
+        warnings: [String],
+        error: String,
+        syncedAt: Date,
+      },
+      { _id: false },
+    ),
+  },
 });
 export const submissionTriageFields = triageFieldsFor(SUBMISSION_STATUSES);
 
@@ -87,6 +104,39 @@ export const checkboxTrue = (message: string) =>
 
 /** Hidden field real users leave empty; bots fill it. */
 export const honeypot = { website: z.string().max(200).optional() };
+
+/**
+ * Visitor attribution the website captures on the landing page of a session (frontend lib/attribution.ts) and sends
+ * with every form. Unknown keys are dropped; everything is optional.
+ */
+export const attributionSchema = z.object({
+  utmSource: optionalText(200),
+  utmMedium: optionalText(200),
+  utmCampaign: optionalText(300),
+  utmTerm: optionalText(300),
+  utmContent: optionalText(300),
+  gclid: optionalText(300),
+  gbraid: optionalText(300),
+  wbraid: optionalText(300),
+  fbclid: optionalText(300),
+  msclkid: optionalText(300),
+  landingPage: optionalText(1000),
+  referrer: optionalText(1000),
+  firstSeenAt: optionalText(40),
+});
+export type Attribution = Partial<z.infer<typeof attributionSchema>>;
+
+/** `attribution` on public form bodies: an object (JSON) or a JSON-encoded string (multipart). Bad input is ignored. */
+export const attributionField = {
+  attribution: z.preprocess((value) => {
+    if (typeof value !== 'string') return value;
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      return undefined;
+    }
+  }, attributionSchema.optional().catch(undefined)),
+};
 
 /** Inbox schemas for a given status list (estimates and bookings have their own workflow statuses). */
 export const inboxSchemasFor = (statuses: readonly [string, ...string[]]) => ({

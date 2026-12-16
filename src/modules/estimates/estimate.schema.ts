@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { honeypot, inboxSchemasFor, optionalText, phoneNumber } from '@/core/submissions.js';
+import { attributionField, honeypot, inboxSchemasFor, optionalText, phoneNumber } from '@/core/submissions.js';
 import { idParams } from '@/core/validation/common.js';
 
 export const ESTIMATE_STATUSES = ['new', 'contacted', 'quoted', 'won', 'lost', 'spam'] as const;
@@ -45,6 +45,7 @@ export const estimateSubmission = z
     formKey: formKey.optional(),
     formName: optionalText(200),
     pageUrl: optionalText(500),
+    ...attributionField,
     ...honeypot,
   })
   .transform((raw, ctx) => {
@@ -69,6 +70,7 @@ export const estimateSubmission = z
       formKey: raw.formKey ?? 'get-a-estimate',
       formName: raw.formName ?? '',
       pageUrl: raw.pageUrl,
+      attribution: raw.attribution,
       website: raw.website,
     };
   });

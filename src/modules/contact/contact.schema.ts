@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { honeypot, optionalText, phoneNumber } from '@/core/submissions.js';
+import { attributionField, honeypot, optionalText, phoneNumber } from '@/core/submissions.js';
 
 /**
  * The website "Contact Us" form (`contact.json` form key `contact-us`): First Name, Last Name, Email, Phone, Address,
@@ -22,6 +22,7 @@ export const contactSchemas = {
         message: optionalText(5000),
         smsConsent: z.boolean().optional(),
         pageUrl: optionalText(500),
+        ...attributionField,
         ...honeypot,
       })
       .transform(({ comments, message, ...rest }) => ({

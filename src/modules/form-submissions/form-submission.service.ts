@@ -14,6 +14,7 @@ import { contactService } from '@/modules/contact/contact.service.js';
 import { ESTIMATE_FORM_KEYS, estimateFromAnswers, estimateService } from '@/modules/estimates/estimate.service.js';
 import { type InboxRow, attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
+import { leadFromAnswers, queueCrmSync } from '@/services/ghl/index.js';
 import { deliverLead, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
@@ -77,7 +78,8 @@ const deliver = async (submissionId: string) => {
 
 /**
  * Records estimate and contact forms in their typed inboxes too. Returns true when a typed record was created (that
- * path sends its own e-mail and webhook, so the generic e-mail is skipped). Never throws.
+ * path sends its own e-mail and webhook, so the generic e-mail is skipped). The CRM contact is synced once, from the
+ * generic submission (it has every answer), so the typed path is told not to sync. Never throws.
  */
 const mirror = async (
   form: { formKey: string; formName: string; fields: Answer[]; pageUrl?: string },
@@ -87,14 +89,14 @@ const mirror = async (
     if (ESTIMATE_FORM_KEYS.has(form.formKey)) {
       const estimate = estimateFromAnswers(form.fields, form);
       if (!estimate) return false;
-      await estimateService.submit(estimate, meta, undefined, form.formKey);
+      await estimateService.submit(estimate, meta, undefined, form.formKey, { crm: false });
       return true;
     }
     if (form.formKey === 'contact-us') {
       const values = Object.fromEntries(form.fields.map((f) => [f.key, f.value]));
       const parsed = contactSchemas.submit.body.safeParse({ ...values, pageUrl: form.pageUrl });
       if (!parsed.success) return false;
-      await contactService.submit(parsed.data, meta);
+      await contactService.submit(parsed.data, meta, { crm: false });
       return true;
     }
   } catch (error) {
@@ -105,7 +107,7 @@ const mirror = async (
 
 /** `file` is the optional multipart `attachment`; it is written only after the body passed validation. */
 const submit = async (input: FormSubmissionInput, meta: RequestMeta, file?: IncomingAttachment) => {
-  const { website, pageUrl, ...fields } = input;
+  const { website, pageUrl, attribution, ...fields } = input;
   if (website) {
     const spam = await FormSubmission.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl, status: 'spam' });
     return { id: String(spam._id) };
@@ -117,13 +119,28 @@ const submit = async (input: FormSubmissionInput, meta: RequestMeta, file?: Inco
       ...fields,
       ...meta,
       pageUrl: pageUrl ?? meta.pageUrl,
+      ...(attribution ? { attribution } : {}),
       ...(attachment ? { attachment } : {}),
     });
   } catch (error) {
     await removeAttachment(attachment);
     throw error;
   }
-  const { setting } = await deliver(String(submission._id));
+  const submissionId = submission._id;
+  queueCrmSync(
+    leadFromAnswers({
+      formKey: submission.formKey,
+      formName: submission.formName,
+      answers: submission.fields,
+      submissionId: String(submissionId),
+      submittedAt: submission.createdAt,
+      attachmentUrl: attachment ? attachmentLink(attachment) : undefined,
+      meta: { ...meta, pageUrl: submission.pageUrl },
+      attribution,
+    }),
+    (crm) => FormSubmission.updateOne({ _id: submissionId }, { $set: { crm } }),
+  );
+  const { setting } = await deliver(String(submissionId));
   const mirrored = await mirror(
     { formKey: submission.formKey, formName: submission.formName, fields: submission.fields, pageUrl: submission.pageUrl },
     meta,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { honeypot, inboxSchemasFor, optionalText, phoneNumber } from '@/core/submissions.js';
+import { attributionField, honeypot, inboxSchemasFor, optionalText, phoneNumber } from '@/core/submissions.js';
 import { idParams } from '@/core/validation/common.js';
 
 export const BOOKING_STATUSES = ['new', 'confirmed', 'completed', 'cancelled', 'spam'] as const;
@@ -26,6 +26,7 @@ export const bookingSubmission = z
     message: optionalText(3000),
     smsConsent: flag.optional(),
     pageUrl: optionalText(500),
+    ...attributionField,
     ...honeypot,
   })
   .refine((v) => v.preferredDate >= today(), {

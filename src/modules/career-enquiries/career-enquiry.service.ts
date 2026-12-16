@@ -9,6 +9,7 @@ import {
 import { attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
 import { careerPayload } from '@/modules/integrations/lead-payloads.js';
+import { queueCrmSync, splitName } from '@/services/ghl/index.js';
 import { deliverLead, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
@@ -18,7 +19,7 @@ import type { CareerEnquirySubmission } from './career-enquiry.schema.js';
 
 /** `file` is the optional multipart `attachment` (CV); it is written only after the body passed validation. */
 const submit = async (input: CareerEnquirySubmission, meta: RequestMeta, file?: IncomingAttachment) => {
-  const { website, terms, pageUrl, ...fields } = input;
+  const { website, terms, pageUrl, attribution, ...fields } = input;
   if (website) {
     const spam = await CareerEnquiry.create({
       ...fields,
@@ -37,12 +38,47 @@ const submit = async (input: CareerEnquirySubmission, meta: RequestMeta, file?: 
       agreedToTerms: terms,
       ...meta,
       pageUrl: pageUrl ?? meta.pageUrl,
+      ...(attribution ? { attribution } : {}),
       ...(attachment ? { attachment } : {}),
     });
   } catch (error) {
     await removeAttachment(attachment);
     throw error;
   }
+
+  const attachmentUrl = attachment ? attachmentLink(attachment) : undefined;
+  queueCrmSync(
+    {
+      formKey: 'career',
+      formName: 'Career application',
+      submissionId: String(enquiry._id),
+      submittedAt: enquiry.createdAt,
+      ...splitName(enquiry.fullName),
+      email: enquiry.email,
+      phone: enquiry.phone,
+      details: {
+        position: enquiry.position,
+        experience: enquiry.experience,
+        message: enquiry.message,
+        cvUrl: enquiry.cvUrl ?? attachmentUrl,
+        attachmentUrl,
+      },
+      answers: [
+        { label: 'Full name', value: enquiry.fullName },
+        { label: 'Email', value: enquiry.email },
+        { label: 'Phone', value: enquiry.phone },
+        { label: 'Role', value: enquiry.position ?? '' },
+        { label: 'Experience', value: enquiry.experience ?? '' },
+        { label: 'Message', value: enquiry.message ?? '' },
+        { label: 'CV link', value: enquiry.cvUrl ?? '' },
+        { label: 'Agreed to terms', value: 'Yes' },
+      ],
+      meta: { ...meta, pageUrl: enquiry.pageUrl },
+      attribution,
+      tags: [],
+    },
+    (crm) => CareerEnquiry.updateOne({ _id: enquiry._id }, { $set: { crm } }),
+  );
 
   const email = async () => {
     const recipients = await teamRecipients(env.CAREERS_NOTIFY_EMAIL ?? env.NOTIFY_EMAIL);

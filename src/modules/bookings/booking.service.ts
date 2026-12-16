@@ -3,13 +3,13 @@ import { AppError } from '@/core/http/app-error.js';
 import { createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
 import { bookingPayload } from '@/modules/integrations/lead-payloads.js';
+import { queueCrmSync, splitName } from '@/services/ghl/index.js';
 import { deliverLead, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
 
 import { Booking } from './booking.model.js';
 import type { BookingSubmission } from './booking.schema.js';
-
 
 const day = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -52,10 +52,48 @@ const notify = async (booking: {
 const submit = async (input: BookingSubmission, meta: RequestMeta) => {
   const { website, pageUrl, ...fields } = input;
   if (website) {
-    const spam = await Booking.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl, status: 'spam' });
+    const spam = await Booking.create({
+      ...fields,
+      ...meta,
+      pageUrl: pageUrl ?? meta.pageUrl,
+      status: 'spam',
+    });
     return { id: String(spam._id) };
   }
   const booking = await Booking.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl });
+  queueCrmSync(
+    {
+      formKey: 'booking',
+      formName: 'Booking request',
+      submissionId: String(booking._id),
+      submittedAt: booking.createdAt,
+      ...splitName(booking.name),
+      email: booking.email,
+      phone: booking.phone,
+      address: booking.address,
+      details: {
+        serviceType: booking.serviceType,
+        preferredDate: day(booking.preferredDate),
+        preferredTime: booking.preferredTime,
+        message: booking.message,
+        smsConsent: booking.smsConsent ? 'Yes' : undefined,
+      },
+      answers: [
+        { label: 'Name', value: booking.name },
+        { label: 'Email', value: booking.email },
+        { label: 'Phone', value: booking.phone },
+        { label: 'Address', value: booking.address ?? '' },
+        { label: 'Service', value: booking.serviceType ?? '' },
+        { label: 'Preferred date', value: day(booking.preferredDate) },
+        { label: 'Preferred time', value: booking.preferredTime ?? '' },
+        { label: 'Message', value: booking.message ?? '' },
+      ],
+      meta: { ...meta, pageUrl: booking.pageUrl },
+      attribution: fields.attribution,
+      tags: [],
+    },
+    (crm) => Booking.updateOne({ _id: booking._id }, { $set: { crm } }),
+  );
   const [webhook] = await Promise.all([
     deliverLead({
       formKey: 'booking',

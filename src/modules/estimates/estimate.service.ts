@@ -11,6 +11,7 @@ import { AppError } from '@/core/http/app-error.js';
 import { attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
 import { estimatePayload } from '@/modules/integrations/lead-payloads.js';
+import { queueCrmSync } from '@/services/ghl/index.js';
 import { deliverLead, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
@@ -79,8 +80,17 @@ const notify = async (estimate: {
   });
 };
 
-/** Stores the request first (honeypot hits are kept as spam), then forwards it; neither hook can fail the request. */
-const submit = async (input: EstimateSubmission, meta: RequestMeta, file?: IncomingAttachment, formKey = 'get-a-estimate') => {
+/**
+ * Stores the request first (honeypot hits are kept as spam), then forwards it (GoHighLevel contact, CRM webhook,
+ * email); none can fail the request. `crm: false` when POST /forms already syncs this lead to GoHighLevel.
+ */
+const submit = async (
+  input: EstimateSubmission,
+  meta: RequestMeta,
+  file?: IncomingAttachment,
+  formKey = 'get-a-estimate',
+  options: { crm?: boolean } = {},
+) => {
   const { website, pageUrl, ...fields } = input;
   if (website) {
     const spam = await Estimate.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl, status: 'spam' });
@@ -98,6 +108,47 @@ const submit = async (input: EstimateSubmission, meta: RequestMeta, file?: Incom
   } catch (error) {
     await removeAttachment(attachment);
     throw error;
+  }
+  if (options.crm !== false) {
+    const row = estimate;
+    queueCrmSync(
+      {
+        formKey,
+        formName: row.formName || formKey,
+        submissionId: String(row._id),
+        submittedAt: row.createdAt,
+        firstName: row.firstName,
+        lastName: row.lastName,
+        email: row.email,
+        phone: row.phone,
+        address: row.address,
+        details: {
+          serviceType: row.serviceType,
+          locationType: row.locationType,
+          contactMethod: row.contactMethod,
+          budget: row.budget,
+          message: row.message,
+          smsConsent: row.smsConsent ? 'Yes' : undefined,
+          attachmentUrl: attachment ? attachmentLink(attachment) : undefined,
+        },
+        answers: [
+          { label: 'First Name', value: row.firstName },
+          { label: 'Last Name', value: row.lastName ?? '' },
+          { label: 'Email', value: row.email },
+          { label: 'Phone', value: row.phone },
+          { label: 'Address', value: row.address ?? '' },
+          { label: 'What type of location?', value: row.locationType ?? '' },
+          { label: 'How can we contact you?', value: row.contactMethod ?? '' },
+          { label: 'What type of project is this?', value: row.serviceType ?? '' },
+          { label: 'Budget', value: row.budget ?? '' },
+          { label: 'Comments', value: row.message ?? '' },
+          { label: 'SMS consent', value: row.smsConsent ? 'Yes' : '' },
+        ],
+        meta: { ...meta, pageUrl: row.pageUrl },
+        attribution: fields.attribution,
+      },
+      (crm) => Estimate.updateOne({ _id: row._id }, { $set: { crm } }),
+    );
   }
   const [webhook] = await Promise.all([
     deliverLead({

@@ -172,6 +172,11 @@ const envSchema = z.object({
   BOOKING_NOTIFY_EMAIL: optionalString,
 
   // --- Outgoing webhooks (CRM), optional
+  /**
+   * Master switch for the per-form / shared / env lead webhooks. Off by default: leads reach GoHighLevel through the
+   * API (services/ghl). The webhook settings are kept; set true to send webhooks again.
+   */
+  LEAD_WEBHOOKS_ENABLED: bool.default(false),
   CONTACT_WEBHOOK_URL: optionalUrl,
   CAREER_WEBHOOK_URL: optionalUrl,
   ESTIMATE_WEBHOOK_URL: optionalUrl,

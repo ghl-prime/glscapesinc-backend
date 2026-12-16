@@ -25,7 +25,10 @@ const list = async () => {
     ]),
     Promise.all(
       FORM_CATALOG.map((form) =>
-        WebhookLog.findOne({ formKey: form.key, isTest: false }).sort({ createdAt: -1 }).select('-payload').lean(),
+        WebhookLog.findOne({ formKey: form.key, isTest: false })
+          .sort({ createdAt: -1 })
+          .select('-payload')
+          .lean(),
       ),
     ),
     resolveWebhook(),
@@ -37,7 +40,8 @@ const list = async () => {
       const route = await resolveWebhook(form.key, envUrl);
       const own = setting?.webhookUrl ?? '';
       const last = lastLogs[index];
-      const count = (status: string) => stats.find((row) => row._id.k === form.key && row._id.s === status)?.n ?? 0;
+      const count = (status: string) =>
+        stats.find((row) => row._id.k === form.key && row._id.s === status)?.n ?? 0;
       return {
         key: form.key,
         name: form.name,
@@ -48,15 +52,24 @@ const list = async () => {
         webhookUrl: own,
         webhookEnabled: setting?.webhookEnabled ?? true,
         /** Where leads from this form go right now. */
-        effective: route.url
-          ? { route: route.route, host: hostOf(route.url) }
-          : { route: own ? ('off' as const) : ('none' as const), host: '' },
+        effective:
+          route.url && env.LEAD_WEBHOOKS_ENABLED
+            ? { route: route.route, host: hostOf(route.url) }
+            : { route: own || !env.LEAD_WEBHOOKS_ENABLED ? ('off' as const) : ('none' as const), host: '' },
+        /** False while LEAD_WEBHOOKS_ENABLED is off: no form sends a webhook, whatever its settings say. */
+        webhooksEnabled: env.LEAD_WEBHOOKS_ENABLED,
         sharedHost: hostOf(shared.url),
         sample: JSON.parse(JSON.stringify(form.sample())) as Record<string, unknown>,
         sent30d: count('sent'),
         failed30d: count('failed'),
         last: last
-          ? { at: last.createdAt, status: last.status, statusCode: last.statusCode, error: last.error, leadName: last.leadName }
+          ? {
+              at: last.createdAt,
+              status: last.status,
+              statusCode: last.statusCode,
+              error: last.error,
+              leadName: last.leadName,
+            }
           : null,
       };
     }),
@@ -78,8 +91,15 @@ const update = async (key: string, input: { webhookUrl: string; webhookEnabled: 
 const test = async (key: string) => {
   const form = findForm(key);
   if (!form) throw AppError.notFound('Form');
+  if (!env.LEAD_WEBHOOKS_ENABLED)
+    return {
+      ok: false,
+      error:
+        'Webhooks are paused (LEAD_WEBHOOKS_ENABLED=false): leads go to GoHighLevel through the API instead.',
+    };
   const hook = await resolveWebhook(key, form.envKey ? env[form.envKey] : undefined);
-  if (!hook.url) return { ok: false, error: 'No webhook is set for this form, so there is nowhere to send the test.' };
+  if (!hook.url)
+    return { ok: false, error: 'No webhook is set for this form, so there is nowhere to send the test.' };
   const payload = { ...JSON.parse(JSON.stringify(form.sample())), test: true };
   const delivery = await postWebhook(hook.url, payload, hook.secret);
   await WebhookLog.create({

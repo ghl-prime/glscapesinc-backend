@@ -20,7 +20,9 @@ const split = (value?: string) =>
     .filter(Boolean);
 
 /** Recipients for a team notification, or `null` when team emails are switched off or nobody is set up. */
-export const teamRecipients = async (envFallback?: string): Promise<{ to: string[]; cc: string[] } | null> => {
+export const teamRecipients = async (
+  envFallback?: string,
+): Promise<{ to: string[]; cc: string[] } | null> => {
   const { leads } = await getConfig();
   if (!leads.teamEnabled) return null;
   const to = leads.to.length ? leads.to : split(envFallback ?? env.NOTIFY_EMAIL);
@@ -42,12 +44,16 @@ export const resolveWebhook = async (
     if (own?.webhookUrl) return own.webhookEnabled ? { url: own.webhookUrl, route: 'form' } : {};
   }
   const { webhook } = await getConfig();
-  if (webhook.url) return webhook.enabled ? { url: webhook.url, secret: webhook.secret || undefined, route: 'shared' } : {};
+  if (webhook.url)
+    return webhook.enabled ? { url: webhook.url, secret: webhook.secret || undefined, route: 'shared' } : {};
   return envUrl ? { url: envUrl, route: 'env' } : {};
 };
 
 /** Kept for callers that do not know their form key. */
-export const leadWebhook = async (envUrl?: string, formKey?: string): Promise<{ url?: string; secret?: string }> => {
+export const leadWebhook = async (
+  envUrl?: string,
+  formKey?: string,
+): Promise<{ url?: string; secret?: string }> => {
   const { url, secret } = await resolveWebhook(formKey, envUrl);
   return { url, secret };
 };
@@ -68,6 +74,8 @@ export const deliverLead = async (input: {
   envUrl?: string;
   payload: unknown;
 }): Promise<WebhookDelivery> => {
+  // Webhooks are paused (LEAD_WEBHOOKS_ENABLED=false): leads go to the CRM through the API instead.
+  if (!env.LEAD_WEBHOOKS_ENABLED) return { status: 'skipped' };
   const hook = await resolveWebhook(input.formKey, input.envUrl);
   const delivery = await postWebhook(hook.url, input.payload, hook.secret);
   if (delivery.status !== 'skipped') {

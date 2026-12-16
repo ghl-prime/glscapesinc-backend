@@ -1,10 +1,10 @@
 import { env } from '@/config/env.js';
 import { createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
-import { leadWebhook, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
+import { contactPayload } from '@/modules/integrations/lead-payloads.js';
+import { deliverLead, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
-import { postWebhook } from '@/services/webhook.js';
 
 import { Contact } from './contact.model.js';
 import type { ContactSubmission } from './contact.schema.js';
@@ -55,20 +55,14 @@ const submit = async (input: ContactSubmission, meta: RequestMeta) => {
     return { id: String(spam._id) };
   }
   const contact = await Contact.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl });
-  const hook = await leadWebhook(env.CONTACT_WEBHOOK_URL);
   const [webhook] = await Promise.all([
-    postWebhook(hook.url, {
-      name: fullName(contact),
-      email: contact.email,
-      phone: contact.phone,
-      address: contact.address,
-      budget: contact.budget,
-      urgency: contact.urgency,
-      message: contact.message,
-      pageUrl: contact.pageUrl,
-      createdAt: contact.createdAt,
-      source: 'GLScapes website',
-    }, hook.secret),
+    deliverLead({
+      formKey: 'contact-us',
+      formName: 'Contact Us',
+      leadName: fullName(contact),
+      envUrl: env.CONTACT_WEBHOOK_URL,
+      payload: contactPayload(contact),
+    }),
     notify(contact),
     sendCustomerConfirmation({ email: contact.email, name: contact.firstName }),
   ]);

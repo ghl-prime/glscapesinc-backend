@@ -55,4 +55,15 @@ export const integrationSchemas = {
       .strict(),
   },
   test: { body: z.object({ to: emailAddress }).strict() },
+  formKey: { params: z.object({ key: z.string().trim().min(1).max(60) }) },
+  form: {
+    params: z.object({ key: z.string().trim().min(1).max(60) }),
+    body: z.object({ webhookUrl: url, webhookEnabled: z.boolean() }).strict(),
+  },
+  logs: {
+    query: z.object({
+      formKey: z.string().trim().max(60).optional(),
+      limit: z.coerce.number().int().min(1).max(100).default(30),
+    }),
+  },
 };

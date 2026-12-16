@@ -8,10 +8,10 @@ import {
 } from '@/core/attachments.js';
 import { attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
-import { leadWebhook, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
+import { careerPayload } from '@/modules/integrations/lead-payloads.js';
+import { deliverLead, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
-import { postWebhook } from '@/services/webhook.js';
 
 import { CareerEnquiry } from './career-enquiry.model.js';
 import type { CareerEnquirySubmission } from './career-enquiry.schema.js';
@@ -70,14 +70,18 @@ const submit = async (input: CareerEnquirySubmission, meta: RequestMeta, file?: 
     });
   };
 
-  const hook = await leadWebhook(env.CAREER_WEBHOOK_URL);
   const [webhook] = await Promise.all([
-    postWebhook(hook.url, {
-      ...fields,
-      ...(attachment ? { attachmentUrl: attachmentLink(attachment), attachmentName: attachment.name } : {}),
-      createdAt: enquiry.createdAt,
-      source: 'GLScapes Inc. website',
-    }, hook.secret),
+    deliverLead({
+      formKey: 'career',
+      formName: 'Career application',
+      leadName: enquiry.fullName,
+      envUrl: env.CAREER_WEBHOOK_URL,
+      payload: careerPayload({
+        ...fields,
+        ...(attachment ? { attachmentUrl: attachmentLink(attachment), attachmentName: attachment.name } : {}),
+        createdAt: enquiry.createdAt,
+      }),
+    }),
     email(),
     sendCustomerConfirmation({ email: enquiry.email, name: enquiry.fullName }),
   ]);

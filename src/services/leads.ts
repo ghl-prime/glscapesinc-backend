@@ -1,9 +1,12 @@
 import { env } from '@/config/env.js';
 import { escapeHtml } from '@/core/utils/text.js';
+import { FormSetting } from '@/modules/form-submissions/form-submission.model.js';
 import { getConfig } from '@/modules/integrations/integration.service.js';
+import { WebhookLog } from '@/modules/integrations/webhook-log.model.js';
 import { SiteSettings } from '@/modules/settings/settings.model.js';
 
 import { isMailConfigured, sendMail } from './mail/mailer.js';
+import { type WebhookDelivery, postWebhook } from './webhook.js';
 import { renderEmail } from './mail/templates.js';
 
 /**
@@ -24,11 +27,63 @@ export const teamRecipients = async (envFallback?: string): Promise<{ to: string
   return to.length ? { to, cc: leads.cc } : null;
 };
 
-/** The webhook for a lead: Settings -> CRM webhook when it has a URL, otherwise the form's environment variable. */
-export const leadWebhook = async (envUrl?: string): Promise<{ url?: string; secret?: string }> => {
+export type WebhookRoute = 'form' | 'shared' | 'env';
+
+/**
+ * Where a lead goes, most specific first: the form's own webhook (Settings -> CRM webhook -> Forms), then the shared
+ * Settings webhook, then the form's environment variable. A form whose own webhook is switched off sends nothing.
+ */
+export const resolveWebhook = async (
+  formKey?: string,
+  envUrl?: string,
+): Promise<{ url?: string; secret?: string; route?: WebhookRoute }> => {
+  if (formKey) {
+    const own = await FormSetting.findOne({ formKey }).select('webhookUrl webhookEnabled').lean();
+    if (own?.webhookUrl) return own.webhookEnabled ? { url: own.webhookUrl, route: 'form' } : {};
+  }
   const { webhook } = await getConfig();
-  if (webhook.url) return webhook.enabled ? { url: webhook.url, secret: webhook.secret || undefined } : {};
-  return { url: envUrl };
+  if (webhook.url) return webhook.enabled ? { url: webhook.url, secret: webhook.secret || undefined, route: 'shared' } : {};
+  return envUrl ? { url: envUrl, route: 'env' } : {};
+};
+
+/** Kept for callers that do not know their form key. */
+export const leadWebhook = async (envUrl?: string, formKey?: string): Promise<{ url?: string; secret?: string }> => {
+  const { url, secret } = await resolveWebhook(formKey, envUrl);
+  return { url, secret };
+};
+
+const hostOf = (url?: string) => {
+  try {
+    return url ? new URL(url).host : '';
+  } catch {
+    return '';
+  }
+};
+
+/** Sends a lead to its CRM webhook and records the attempt (payload included) for the dashboard. Never throws. */
+export const deliverLead = async (input: {
+  formKey: string;
+  formName: string;
+  leadName?: string;
+  envUrl?: string;
+  payload: unknown;
+}): Promise<WebhookDelivery> => {
+  const hook = await resolveWebhook(input.formKey, input.envUrl);
+  const delivery = await postWebhook(hook.url, input.payload, hook.secret);
+  if (delivery.status !== 'skipped') {
+    await WebhookLog.create({
+      formKey: input.formKey,
+      formName: input.formName,
+      leadName: input.leadName ?? '',
+      route: hook.route ?? 'shared',
+      host: hostOf(hook.url),
+      status: delivery.status,
+      statusCode: delivery.statusCode,
+      error: delivery.error ?? '',
+      payload: input.payload,
+    }).catch(() => undefined);
+  }
+  return delivery;
 };
 
 const fill = (template: string, values: Record<string, string>) =>

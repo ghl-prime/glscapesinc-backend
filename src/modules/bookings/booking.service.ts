@@ -2,13 +2,14 @@ import { env } from '@/config/env.js';
 import { AppError } from '@/core/http/app-error.js';
 import { createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
-import { leadWebhook, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
+import { bookingPayload } from '@/modules/integrations/lead-payloads.js';
+import { deliverLead, sendCustomerConfirmation, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
-import { postWebhook } from '@/services/webhook.js';
 
 import { Booking } from './booking.model.js';
 import type { BookingSubmission } from './booking.schema.js';
+
 
 const day = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -55,21 +56,14 @@ const submit = async (input: BookingSubmission, meta: RequestMeta) => {
     return { id: String(spam._id) };
   }
   const booking = await Booking.create({ ...fields, ...meta, pageUrl: pageUrl ?? meta.pageUrl });
-  const hook = await leadWebhook(env.BOOKING_WEBHOOK_URL);
   const [webhook] = await Promise.all([
-    postWebhook(hook.url, {
-      name: booking.name,
-      email: booking.email,
-      phone: booking.phone,
-      address: booking.address,
-      serviceType: booking.serviceType,
-      preferredDate: day(booking.preferredDate),
-      preferredTime: booking.preferredTime,
-      message: booking.message,
-      pageUrl: booking.pageUrl,
-      createdAt: booking.createdAt,
-      source: 'GLScapes website',
-    }, hook.secret),
+    deliverLead({
+      formKey: 'booking',
+      formName: 'Booking request',
+      leadName: booking.name,
+      envUrl: env.BOOKING_WEBHOOK_URL,
+      payload: bookingPayload(booking),
+    }),
     notify(booking),
     sendCustomerConfirmation({ email: booking.email, name: booking.name }),
   ]);

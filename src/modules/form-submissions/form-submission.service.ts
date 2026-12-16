@@ -14,10 +14,9 @@ import { contactService } from '@/modules/contact/contact.service.js';
 import { ESTIMATE_FORM_KEYS, estimateFromAnswers, estimateService } from '@/modules/estimates/estimate.service.js';
 import { type InboxRow, attachmentColumn, createInboxService, triageColumns } from '@/core/inbox-service.js';
 import type { RequestMeta } from '@/core/submissions.js';
-import { leadWebhook, teamRecipients } from '@/services/leads.js';
+import { deliverLead, teamRecipients } from '@/services/leads.js';
 import { sendMail } from '@/services/mail/mailer.js';
 import { renderEmail } from '@/services/mail/templates.js';
-import { postWebhook } from '@/services/webhook.js';
 
 import { FormSetting, FormSubmission } from './form-submission.model.js';
 import type { FormSettingInput, FormSubmissionInput } from './form-submission.schema.js';
@@ -66,9 +65,11 @@ const deliver = async (submissionId: string) => {
   const submission = await FormSubmission.findById(submissionId);
   if (!submission) throw AppError.notFound('Submission');
   const setting = await settingFor(submission.formKey, submission.formName);
-  const own = setting.webhookEnabled && setting.webhookUrl ? setting.webhookUrl : undefined;
-  const shared = own ? {} : await leadWebhook();
-  const webhook = await postWebhook(own ?? shared.url, webhookBody(submission), own ? undefined : shared.secret);
+  const webhook = await deliverLead({
+    formKey: submission.formKey,
+    formName: submission.formName,
+    payload: webhookBody(submission),
+  });
   submission.set({ webhook });
   await submission.save();
   return { submission, setting, webhook };
@@ -86,7 +87,7 @@ const mirror = async (
     if (ESTIMATE_FORM_KEYS.has(form.formKey)) {
       const estimate = estimateFromAnswers(form.fields, form);
       if (!estimate) return false;
-      await estimateService.submit(estimate, meta);
+      await estimateService.submit(estimate, meta, undefined, form.formKey);
       return true;
     }
     if (form.formKey === 'contact-us') {

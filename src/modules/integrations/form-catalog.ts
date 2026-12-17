@@ -51,7 +51,7 @@ export const FORM_CATALOG: FormDef[] = [
     page: '/ (home hero)',
     inbox: 'Estimates',
     envKey: 'ESTIMATE_WEBHOOK_URL',
-    fields: estimateFields(['Name', 'Phone', 'Email', 'Address', 'Project'], ['Name', 'Phone', 'Email', 'Address', 'Project']),
+    fields: estimateFields(['Name', 'Phone', 'Email', 'Message'], ['Name', 'Phone', 'Email', 'Message']),
     sample: estimateSample('Home estimate', 'https://glscapesinc.com/', 'Landscaping'),
   },
   {
@@ -60,7 +60,7 @@ export const FORM_CATALOG: FormDef[] = [
     page: 'Every service page hero',
     inbox: 'Estimates',
     envKey: 'ESTIMATE_WEBHOOK_URL',
-    fields: estimateFields(['Name', 'Phone', 'Email', 'Address', 'Project'], ['Name', 'Phone', 'Email', 'Address', 'Project']),
+    fields: estimateFields(['Name', 'Phone', 'Email', 'Message'], ['Name', 'Phone', 'Email', 'Message']),
     sample: estimateSample('Pavers service estimate', 'https://glscapesinc.com/pavers-service/', 'Pavers'),
   },
   {

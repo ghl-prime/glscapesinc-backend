@@ -145,18 +145,19 @@ const sitePublicRoot = (): string | null => {
 /** True when new uploads can be written into the frontend's public folder. */
 export const siteWritable = (): boolean => sitePublicRoot() !== null;
 
-const SITE_UPLOAD_DIR = 'images/uploads';
+/** Folder inside `public/` for new uploads, from UPLOADS_URL_PREFIX (default `images/uploads`). */
+const SITE_UPLOAD_DIR = env.UPLOADS_URL_PREFIX.replace(/^\//, '');
 
 /**
- * The website's own `public/` folder. New uploads are written to `public/images/uploads/<name>` and served by the
- * frontend as `/images/uploads/<name>`. Imported site photos are only referenced: removing a record deletes a file
- * only when it lives in `images/uploads`.
+ * The website's own `public/` folder. New uploads are written to `public/<UPLOADS_URL_PREFIX>/<name>` and served by
+ * the frontend as `<UPLOADS_URL_PREFIX>/<name>`. Imported site photos are only referenced: removing a record deletes
+ * a file only when it lives in the uploads folder.
  */
 const siteDriver = (): StorageDriver => ({
   name: 'site',
   async put({ buffer, filename }) {
     const root = sitePublicRoot();
-    if (!root) throw new Error('The frontend public folder was not found (set SITE_PUBLIC_DIR)');
+    if (!root) throw new Error('The frontend public folder was not found (set SITE_PUBLIC_DIR or FRONTEND_PUBLIC_DIR)');
     const key = safeKey(filename);
     const dir = path.resolve(root, ...SITE_UPLOAD_DIR.split('/'));
     await mkdir(dir, { recursive: true });

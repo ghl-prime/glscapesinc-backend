@@ -131,9 +131,27 @@ const envSchema = z.object({
   /**
    * The frontend's `public/` folder. When it exists, new media-library uploads are written to `<dir>/images/uploads/`
    * and served by the website itself as `/images/uploads/<file>` (same place as the imported site photos).
-   * Default: the sibling `glscapesinc-frontend/public` folder.
+   * Default: the sibling `glscapesinc-frontend/public` folder. Relative paths resolve from the backend folder.
+   * `FRONTEND_PUBLIC_DIR` is accepted as another name for it.
    */
   SITE_PUBLIC_DIR: optionalString,
+  /**
+   * Web path (and folder inside SITE_PUBLIC_DIR) for new media-library uploads: `/images/uploads` writes to
+   * `public/images/uploads/<file>` and stores `/images/uploads/<file>`. It cannot be `/uploads`, which is the API's
+   * own upload route and would be served from PUBLIC_API_URL instead of the website.
+   */
+  UPLOADS_URL_PREFIX: z
+    .string()
+    .trim()
+    .default('/images/uploads')
+    .transform((value) => `/${value.replace(/^\/+|\/+$/g, '')}`)
+    .refine((value) => /^\/[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(value), {
+      error: 'UPLOADS_URL_PREFIX must be a path such as /images/uploads (letters, digits, - and _ only)',
+    })
+    .refine((value) => value !== '/uploads' && !value.startsWith('/uploads/'), {
+      error: 'UPLOADS_URL_PREFIX cannot be /uploads (reserved for the API); use e.g. /images/uploads',
+    }),
+  /** `MAX_UPLOAD_SIZE_MB` is accepted as another name for it. */
   UPLOAD_MAX_FILE_SIZE_MB: z.coerce.number().positive().default(10),
   /** Videos are larger than images and documents, so they get their own limit. */
   UPLOAD_MAX_VIDEO_SIZE_MB: z.coerce.number().positive().default(100),
@@ -205,9 +223,18 @@ const envSchema = z.object({
 export type Env = z.infer<typeof envSchema>;
 
 // Empty values (`KEY=` in .env) count as unset, so defaults and optionals apply.
-const definedEnv = Object.fromEntries(
+const definedEnv: Record<string, string | undefined> = Object.fromEntries(
   Object.entries(process.env).filter(([, value]) => value !== undefined && value.trim() !== ''),
 );
+
+// Alternative names (as used by our other projects); the primary name wins when both are set.
+const ALIASES: ReadonlyArray<[alias: string, name: string]> = [
+  ['FRONTEND_PUBLIC_DIR', 'SITE_PUBLIC_DIR'],
+  ['MAX_UPLOAD_SIZE_MB', 'UPLOAD_MAX_FILE_SIZE_MB'],
+];
+for (const [alias, name] of ALIASES) {
+  if (definedEnv[name] === undefined && definedEnv[alias] !== undefined) definedEnv[name] = definedEnv[alias];
+}
 const parsed = envSchema.safeParse(definedEnv);
 if (!parsed.success) {
   const lines = parsed.error.issues.map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`);

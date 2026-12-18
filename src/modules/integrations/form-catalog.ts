@@ -51,7 +51,7 @@ export const FORM_CATALOG: FormDef[] = [
     page: '/ (home hero)',
     inbox: 'Estimates',
     envKey: 'ESTIMATE_WEBHOOK_URL',
-    fields: estimateFields(['Name', 'Phone', 'Email', 'Address', 'Project'], ['Name', 'Phone', 'Email', 'Address', 'Project']),
+    fields: estimateFields(['Name', 'Phone', 'Email', 'Message'], ['Name', 'Phone', 'Email', 'Message']),
     sample: estimateSample('Home estimate', 'https://glscapesinc.com/', 'Landscaping'),
   },
   {
@@ -60,7 +60,7 @@ export const FORM_CATALOG: FormDef[] = [
     page: 'Every service page hero',
     inbox: 'Estimates',
     envKey: 'ESTIMATE_WEBHOOK_URL',
-    fields: estimateFields(['Name', 'Phone', 'Email', 'Address', 'Project'], ['Name', 'Phone', 'Email', 'Address', 'Project']),
+    fields: estimateFields(['Name', 'Phone', 'Email', 'Message'], ['Name', 'Phone', 'Email', 'Message']),
     sample: estimateSample('Pavers service estimate', 'https://glscapesinc.com/pavers-service/', 'Pavers'),
   },
   {
@@ -97,6 +97,21 @@ export const FORM_CATALOG: FormDef[] = [
         pageUrl: 'https://glscapesinc.com/contact-us/',
         createdAt: now(),
       }),
+  },
+  {
+    key: 'newsletter',
+    name: 'Newsletter sign-up (footer)',
+    page: 'Every page (footer)',
+    inbox: 'Form submissions',
+    fields: estimateFields(['Email'], ['Email']),
+    sample: () => ({
+      Email: base.email,
+      form_id: 'newsletter',
+      form_name: 'Newsletter sign-up',
+      'Page URL': base.pageUrl,
+      Date: now().toISOString(),
+      'Powered by': 'GLScapes Inc. website',
+    }),
   },
   {
     key: 'career',

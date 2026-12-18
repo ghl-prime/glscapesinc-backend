@@ -99,6 +99,21 @@ export const FORM_CATALOG: FormDef[] = [
       }),
   },
   {
+    key: 'newsletter',
+    name: 'Newsletter sign-up (footer)',
+    page: 'Every page (footer)',
+    inbox: 'Form submissions',
+    fields: estimateFields(['Email'], ['Email']),
+    sample: () => ({
+      Email: base.email,
+      form_id: 'newsletter',
+      form_name: 'Newsletter sign-up',
+      'Page URL': base.pageUrl,
+      Date: now().toISOString(),
+      'Powered by': 'GLScapes Inc. website',
+    }),
+  },
+  {
     key: 'career',
     name: 'Career application',
     page: '/career/',

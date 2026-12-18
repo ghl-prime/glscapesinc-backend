@@ -11,6 +11,7 @@ import {
   careerEnquiryPublicRoutes,
 } from '@/modules/career-enquiries/career-enquiry.routes.js';
 import { contactAdminRoutes, contactPublicRoutes } from '@/modules/contact/contact.routes.js';
+import { newsletterAdminRoutes, newsletterPublicRoutes } from '@/modules/newsletter/newsletter.routes.js';
 import { estimateAdminRoutes, estimatePublicRoutes } from '@/modules/estimates/estimate.routes.js';
 import {
   formSubmissionAdminRoutes,
@@ -63,6 +64,7 @@ const adminApi = Router()
   .use('/estimates', admin, estimateAdminRoutes)
   .use('/bookings', admin, bookingAdminRoutes)
   .use('/contacts', admin, contactAdminRoutes)
+  .use('/newsletter', admin, newsletterAdminRoutes)
   .use('/career-enquiries', admin, careerEnquiryAdminRoutes)
   .use('/form-submissions', admin, formSubmissionAdminRoutes)
   .use('/settings', settingsAdminRoutes)
@@ -87,6 +89,7 @@ export const apiV1 = Router()
   .use('/estimates', estimatePublicRoutes)
   .use('/bookings', bookingPublicRoutes)
   .use('/contact', contactPublicRoutes)
+  .use('/newsletter', newsletterPublicRoutes)
   .use('/career-enquiries', careerEnquiryPublicRoutes)
   .use('/forms', formSubmissionPublicRoutes)
   .use('/analytics', analyticsPublicRoutes)

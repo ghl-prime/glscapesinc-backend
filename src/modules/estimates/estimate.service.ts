@@ -191,7 +191,7 @@ export const estimateService = {
   pipeline,
   inbox: createInboxService(Estimate, {
     label: 'Estimate request',
-    filterFields: ['serviceType'],
+    filterFields: ['serviceType', 'formKey'],
     searchFields: ['firstName', 'lastName', 'email', 'phone', 'address', 'serviceType', 'message'],
     csvColumns: [
       { header: 'First name', value: (row) => row.firstName },

@@ -24,7 +24,10 @@ export const createInboxService = <T, TQueryHelpers, TMethods, TVirtuals, THydra
     label: string;
     searchFields: string[];
     csvColumns: CsvColumn<InboxRow>[];
-    /** Extra exact-match query fields (e.g. `formKey`), applied to the list and the CSV export. */
+    /**
+     * Extra exact-match query fields (e.g. `formKey`), applied to the list and the CSV export. A value with commas
+     * matches any of its parts (`formKey=home-estimate,get-a-estimate`).
+     */
     filterFields?: string[];
   },
 ) => {
@@ -37,7 +40,13 @@ export const createInboxService = <T, TQueryHelpers, TMethods, TVirtuals, THydra
     const values = query as Record<string, unknown>;
     const entries = (options.filterFields ?? [])
       .filter((field) => typeof values[field] === 'string' && values[field] !== '')
-      .map((field) => [field, values[field]] as const);
+      .map((field) => {
+        const parts = String(values[field])
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean);
+        return [field, parts.length > 1 ? { $in: parts } : parts[0]] as const;
+      });
     return Object.fromEntries(entries) as FilterQuery<T>;
   };
 

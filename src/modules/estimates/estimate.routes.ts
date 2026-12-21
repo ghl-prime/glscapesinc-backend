@@ -42,7 +42,11 @@ export const estimateAdminRoutes = Router()
     inboxAdminRouter(
       estimateService.inbox,
       'estimate-requests',
-      { serviceType: z.string().trim().max(120).optional() },
+      {
+        serviceType: z.string().trim().max(120).optional(),
+        // One form key, or several separated by commas (the dashboard's Estimate form tab lists two).
+        formKey: z.string().trim().max(300).optional(),
+      },
       estimateSchemas.inbox as never,
     ),
   );

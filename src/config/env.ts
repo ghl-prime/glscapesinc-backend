@@ -127,6 +127,11 @@ const envSchema = z.object({
   GHL_CREATE_CUSTOM_FIELDS: bool.default(true),
   /** Contact custom-field folder the website's new fields are created in (created when missing). */
   GHL_CUSTOM_FIELD_FOLDER: z.string().trim().default('Website Lead Info'),
+  /**
+   * When a returning contact submits a form again, take that form's tag off and add it back, so a "Contact Tag added"
+   * workflow starts again for the repeat submission. Off: the tag is only added, and starts nothing the second time.
+   */
+  GHL_RETRIGGER_FORM_TAG: bool.default(true),
   UPLOAD_DIR: z.string().default('uploads'),
   /**
    * The frontend's `public/` folder. When it exists, new media-library uploads are written to `<dir>/images/uploads/`

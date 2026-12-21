@@ -65,11 +65,55 @@ describe('lead mapping', () => {
       state: 'CA',
       postalCode: '94112',
     });
-    expect(splitAddress('near the park 94015')).toEqual({
-      address1: 'near the park 94015',
-      postalCode: '94015',
-    });
     expect(splitAddress('')).toBeUndefined();
+  });
+
+  it('splits addresses typed without commas, with state names, or only partly', () => {
+    const us = { country: 'US' };
+    // No commas at all
+    expect(splitAddress('123 Main St Daly City CA 94015')).toEqual({
+      address1: '123 Main St',
+      city: 'Daly City',
+      state: 'CA',
+      postalCode: '94015',
+      ...us,
+    });
+    expect(splitAddress('45 Oak Ave Apt 2 San Jose CA')).toEqual({
+      address1: '45 Oak Ave Apt 2',
+      city: 'San Jose',
+      state: 'CA',
+      ...us,
+    });
+    // Full state name, any case, with a country
+    expect(splitAddress('77 Pine Road, San Mateo, california 94401, United States')).toEqual({
+      address1: '77 Pine Road',
+      city: 'San Mateo',
+      state: 'CA',
+      postalCode: '94401',
+      ...us,
+    });
+    // No state, only a ZIP
+    expect(splitAddress('9 Elm Dr, Fremont 94536')).toEqual({
+      address1: '9 Elm Dr',
+      city: 'Fremont',
+      postalCode: '94536',
+      ...us,
+    });
+    // City only (what address autocomplete gives for a town)
+    expect(splitAddress('New York, NY, USA')).toEqual({ city: 'New York', state: 'NY', ...us });
+    expect(splitAddress('Brooklyn, New York')).toEqual({ city: 'Brooklyn', state: 'NY', ...us });
+    expect(splitAddress('Daly City 94015')).toEqual({ city: 'Daly City', postalCode: '94015', ...us });
+    // ZIP or state only
+    expect(splitAddress('94015')).toEqual({ postalCode: '94015', ...us });
+    // A state code must be a whole word: "Glendale" is not "...LE", "Main" is not "...IN"
+    expect(splitAddress('12 Main')).toEqual({ address1: '12 Main' });
+    // Text it cannot read stays whole in the street field
+    expect(splitAddress('Quibusdam quod atque')).toEqual({ address1: 'Quibusdam quod atque' });
+    expect(splitAddress('123 Main St 94015')).toEqual({
+      address1: '123 Main St',
+      postalCode: '94015',
+      ...us,
+    });
   });
 
   it('maps website answers, keeping unknown ones in the answers text', () => {
@@ -385,12 +429,54 @@ describe('syncLeadToGhl', () => {
     expect(put?.body).not.toHaveProperty('phone');
     expect(put?.body).not.toHaveProperty('tags');
     expect(put?.body).not.toHaveProperty('source');
-    expect(calls.find((c) => c.path === '/contacts/c_old/tags')?.body).toEqual({
-      tags: ['website_new_lead', 'service form'],
-    });
+    // The form's tag comes off and goes back on, so a "tag added" workflow starts again for the repeat submission.
+    const tagCalls = calls.filter((c) => c.path === '/contacts/c_old/tags');
+    expect(tagCalls.map((c) => [c.method, c.body])).toEqual([
+      ['DELETE', { tags: ['service form'] }],
+      ['POST', { tags: ['website_new_lead', 'service form'] }],
+    ]);
+    // ...after the fields (PUT) and the note, so the workflow reads this submission's answers.
+    const order = calls.map((c) => `${c.method} ${c.path}`);
+    expect(order.indexOf('PUT /contacts/c_old')).toBeLessThan(order.indexOf('DELETE /contacts/c_old/tags'));
+    expect(order.indexOf('POST /contacts/c_old/notes')).toBeLessThan(
+      order.indexOf('DELETE /contacts/c_old/tags'),
+    );
     expect(String(calls.find((c) => c.path === '/contacts/c_old/notes')?.body?.body)).toContain(
       'Email given on this form: jane@example.com',
     );
+  });
+
+  it.each([
+    ['contact-us', 'contact us form'],
+    ['get-a-estimate', 'get an estimation form'],
+    ['service-estimate', 'service form'],
+    ['home-estimate', 'start new project form'],
+    ['career', 'job-application'],
+  ])(
+    're-adds the %s form tag for a returning contact so its workflow starts again',
+    async (formKey, formTag) => {
+      const calls = fakeGhl({
+        fields: [],
+        byEmail: { id: 'c_old', email: 'jane@example.com', phone: '+14155550123' },
+        crmTags: ['website_new_lead', formTag],
+      });
+      await syncLeadToGhl({ ...quickLead(), formKey });
+      const tagCalls = calls.filter((c) => c.path === '/contacts/c_old/tags');
+      expect(tagCalls.map((c) => [c.method, c.body])).toEqual([
+        ['DELETE', { tags: [formTag] }],
+        ['POST', { tags: ['website_new_lead', formTag] }],
+      ]);
+    },
+  );
+
+  it('never removes a tag for a form without its own tag (booking) or for a new contact', async () => {
+    const booking = fakeGhl({ fields: [], byEmail: { id: 'c_old', email: 'jane@example.com' } });
+    await syncLeadToGhl({ ...quickLead(), formKey: 'booking' });
+    expect(booking.some((c) => c.method === 'DELETE')).toBe(false);
+
+    const fresh = fakeGhl({ fields: [] });
+    await syncLeadToGhl(quickLead());
+    expect(fresh.some((c) => c.method === 'DELETE')).toBe(false);
   });
 
   it('still syncs the contact when the token cannot read custom fields, and says why', async () => {

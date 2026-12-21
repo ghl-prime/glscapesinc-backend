@@ -166,31 +166,139 @@ export const toE164 = (raw?: string | null): string | undefined => {
 };
 
 export interface AddressParts {
-  address1: string;
+  address1?: string;
   city?: string;
   state?: string;
   postalCode?: string;
   country?: string;
 }
 
-/** "123 Main St, Daly City, CA 94015" -> street / city / state / ZIP. Unrecognised text stays whole in address1. */
+const US_STATES: Record<string, string> = {
+  AL: 'Alabama',
+  AK: 'Alaska',
+  AZ: 'Arizona',
+  AR: 'Arkansas',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DE: 'Delaware',
+  DC: 'District of Columbia',
+  FL: 'Florida',
+  GA: 'Georgia',
+  HI: 'Hawaii',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  IA: 'Iowa',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  ME: 'Maine',
+  MD: 'Maryland',
+  MA: 'Massachusetts',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MS: 'Mississippi',
+  MO: 'Missouri',
+  MT: 'Montana',
+  NE: 'Nebraska',
+  NV: 'Nevada',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VT: 'Vermont',
+  VA: 'Virginia',
+  WA: 'Washington',
+  WV: 'West Virginia',
+  WI: 'Wisconsin',
+  WY: 'Wyoming',
+};
+/** Lowercased state name or code -> two-letter code. Longest names first so "West Virginia" wins over "Virginia". */
+const STATE_LOOKUP = Object.entries(US_STATES)
+  .flatMap(([code, name]) => [
+    [name.toLowerCase(), code],
+    [code.toLowerCase(), code],
+  ])
+  .sort((a, b) => (b[0] ?? '').length - (a[0] ?? '').length) as [string, string][];
+
+const COUNTRY = /(?:^|[\s,]+)(?:u\.?s\.?a\.?|u\.?s\.?|united states(?: of america)?)\.?$/i;
+const ZIP = /(?:^|[\s,]+)(\d{5})(?:-\d{4})?$/;
+/** A street line ends with a suffix (and maybe a unit): "123 Main St", "45 Oak Ave Apt 2". */
+const STREET_END =
+  /^(\d+[a-z]?\s+.*?\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|pl|place|ter|terrace|cir|circle|hwy|highway|pkwy|parkway|sq|square|trl|trail|loop|row|aly|alley)\.?(?:\s+(?:apt|unit|suite|ste|#)\.?\s*[\w-]+)?)\s+(.+)$/i;
+
+/** Takes a state (name or code) off the end of `text`, if there is one. */
+const takeState = (text: string): { rest: string; state?: string } => {
+  const lower = text.toLowerCase();
+  for (const [key, code] of STATE_LOOKUP) {
+    if (lower === key) return { rest: '', state: code };
+    if (lower.endsWith(key)) {
+      const before = text.slice(0, text.length - key.length);
+      // Only a whole word: "Daly City CA" yes, "Glendale" (ends in "le") no.
+      if (/[\s,]$/.test(before)) return { rest: before.replace(/[\s,.]+$/, ''), state: code };
+    }
+  }
+  return { rest: text };
+};
+
+/**
+ * One free-text address box -> the CRM's street / city / state / ZIP fields. Handles what people actually type:
+ * "123 Main St, Daly City, CA 94015", "123 Main St Daly City CA 94015", "San Jose, California", "Daly City 94015",
+ * "94015". Only the parts it finds are returned, so a partial address never blanks a part the contact already has;
+ * text it cannot read stays whole in address1.
+ */
 export const splitAddress = (raw?: string | null): AddressParts | undefined => {
   const text = (raw ?? '').trim().replace(/\s+/g, ' ');
   if (!text) return undefined;
-  const match = text.match(
-    /^(.+?),\s*([^,]+?),\s*([A-Za-z]{2})\.?(?:,?\s*(\d{5}(?:-\d{4})?))?(?:,\s*(?:USA|US|United States))?$/i,
-  );
-  if (match?.[1] && match[2] && match[3]) {
-    return {
-      address1: match[1].trim(),
-      city: match[2].trim(),
-      state: match[3].toUpperCase(),
-      ...(match[4] ? { postalCode: match[4] } : {}),
-      country: 'US',
-    };
+
+  let rest = text.replace(/[\s,.]+$/, '');
+  let foundCountry = false;
+  if (COUNTRY.test(rest)) {
+    rest = rest.replace(COUNTRY, '').trim();
+    foundCountry = true;
   }
-  const zip = text.match(/\b(\d{5})(?:-\d{4})?$/);
-  return { address1: text, ...(zip?.[1] ? { postalCode: zip[1] } : {}) };
+  let postalCode: string | undefined;
+  const zip = ZIP.exec(rest);
+  if (zip?.[1]) {
+    postalCode = zip[1];
+    rest = rest.slice(0, zip.index).trim();
+  }
+  const taken = takeState(rest.replace(/[\s,]+$/, ''));
+  const state = taken.state;
+  rest = taken.rest.trim();
+
+  const us = state || postalCode || foundCountry ? { country: 'US' } : {};
+  const extra = { ...(state ? { state } : {}), ...(postalCode ? { postalCode } : {}), ...us };
+  if (!rest) return extra;
+
+  const parts = rest
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  // Commas: the last part is the city, everything before it the street.
+  if (parts.length >= 2 && (state || postalCode)) {
+    return { address1: parts.slice(0, -1).join(', '), city: parts.at(-1), ...extra };
+  }
+  const single = parts.join(', ');
+  // No commas: split after the street suffix ("123 Main St Daly City").
+  const street = state || postalCode ? STREET_END.exec(single) : null;
+  if (street?.[1] && street[2]) return { address1: street[1], city: street[2], ...extra };
+  // No house number with a state or ZIP: it is a city ("San Jose, CA").
+  if ((state || postalCode) && !/\d/.test(single)) return { city: single, ...extra };
+  return { address1: single, ...extra };
 };
 
 // ------------------------------------------------------------------------------------------- Source

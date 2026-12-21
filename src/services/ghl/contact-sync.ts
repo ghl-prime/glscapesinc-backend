@@ -10,7 +10,15 @@ import {
   getFieldMap,
   resetFieldMap,
 } from './custom-fields.js';
-import { type CrmLead, leadFieldValues, leadNote, leadTags, splitAddress, toE164 } from './lead.js';
+import {
+  type CrmLead,
+  FORM_TAGS,
+  leadFieldValues,
+  leadNote,
+  leadTags,
+  splitAddress,
+  toE164,
+} from './lead.js';
 import { onlyExistingTags } from './tags.js';
 
 /**
@@ -135,6 +143,23 @@ const updateContact = (
   warnings: string[],
 ) => sendWithFields((payload) => ghl('PUT', `/contacts/${id}`, payload), body, customFields, warnings);
 
+/**
+ * GHL's "Contact Tag added" trigger fires only when a contact gets a tag it did not have. A returning lead already has
+ * its form's tag ("get an estimation form", ...), so re-adding it alone would start no workflow. Taking that one tag
+ * off first makes the add that follows a real "tag added", and the form's workflow runs on every submission.
+ * Other tags (e.g. website_new_lead) are left alone. Set GHL_RETRIGGER_FORM_TAG=false to turn this off.
+ */
+const retriggerFormTag = async (contactId: string, formKey: string, tags: string[], warnings: string[]) => {
+  const formTag = FORM_TAGS[formKey]?.toLowerCase();
+  const crmSpelling = formTag && tags.find((tag) => tag.toLowerCase() === formTag);
+  if (!env.GHL_RETRIGGER_FORM_TAG || !crmSpelling) return;
+  await ghl('DELETE', `/contacts/${contactId}/tags`, { tags: [crmSpelling] }).catch((error: unknown) =>
+    warnings.push(
+      `Form tag not re-added, workflows may not start again: ${error instanceof Error ? error.message : String(error)}`,
+    ),
+  );
+};
+
 /** Creates or updates the CRM contact for one lead. Never throws: failures come back as `status: 'failed'`. */
 export const syncLeadToGhl = async (lead: CrmLead): Promise<CrmSyncResult> => {
   const syncedAt = new Date();
@@ -212,16 +237,18 @@ export const syncLeadToGhl = async (lead: CrmLead): Promise<CrmSyncResult> => {
       }
     }
 
-    // Tags are added (not replaced) so the contact keeps the ones it already had.
-    if (status === 'updated' && tags.length) {
-      await ghl('POST', `/contacts/${contactId}/tags`, { tags }).catch((error: unknown) =>
-        warnings.push(`Tags not added: ${error instanceof Error ? error.message : String(error)}`),
-      );
-    }
     await ghl('POST', `/contacts/${contactId}/notes`, { body: leadNote(lead, noteExtra) }).catch(
       (error: unknown) =>
         warnings.push(`Note not added: ${error instanceof Error ? error.message : String(error)}`),
     );
+    // Tags are added (not replaced) so the contact keeps the ones it already had. They go last, after the fields and
+    // the note, so a workflow they start reads this submission's answers.
+    if (status === 'updated' && tags.length) {
+      await retriggerFormTag(contactId, lead.formKey, tags, warnings);
+      await ghl('POST', `/contacts/${contactId}/tags`, { tags }).catch((error: unknown) =>
+        warnings.push(`Tags not added: ${error instanceof Error ? error.message : String(error)}`),
+      );
+    }
 
     logger.info(
       { formKey: lead.formKey, contactId, status, matchedBy, customFields: customFields.length },

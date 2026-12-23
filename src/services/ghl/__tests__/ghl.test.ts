@@ -312,7 +312,7 @@ const fakeGhl = (options: {
     if (url.pathname === '/locations/loc_TEST/tags') {
       return Promise.resolve(
         json(200, {
-          tags: (options.crmTags ?? ['website_new_lead', 'service form', 'contact us form']).map((name) => ({
+          tags: (options.crmTags ?? ['website_new_lead', 'service form', 'contact form']).map((name) => ({
             name,
           })),
         }),
@@ -447,11 +447,12 @@ describe('syncLeadToGhl', () => {
   });
 
   it.each([
-    ['contact-us', 'contact us form'],
-    ['get-a-estimate', 'get an estimation form'],
+    ['contact-us', 'contact form'],
+    ['get-a-estimate', 'estimate form'],
+    ['home-estimate', 'estimate form'],
     ['service-estimate', 'service form'],
-    ['home-estimate', 'start new project form'],
-    ['career', 'job-application'],
+    ['booking', 'booking form'],
+    ['career', 'career form'],
   ])(
     're-adds the %s form tag for a returning contact so its workflow starts again',
     async (formKey, formTag) => {
@@ -469,9 +470,9 @@ describe('syncLeadToGhl', () => {
     },
   );
 
-  it('never removes a tag for a form without its own tag (booking) or for a new contact', async () => {
+  it('never removes a tag for a form without its own tag or for a new contact', async () => {
     const booking = fakeGhl({ fields: [], byEmail: { id: 'c_old', email: 'jane@example.com' } });
-    await syncLeadToGhl({ ...quickLead(), formKey: 'booking' });
+    await syncLeadToGhl({ ...quickLead(), formKey: 'newsletter-signup' });
     expect(booking.some((c) => c.method === 'DELETE')).toBe(false);
 
     const fresh = fakeGhl({ fields: [] });

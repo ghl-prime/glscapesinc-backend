@@ -445,15 +445,17 @@ export const leadSourceOption = (
 const tagText = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 60);
 
 /**
- * The tag each website form's leads carried in GHL before (the old GHL website forms), so existing automations and
- * smart lists keep working. Only tags that already exist in the CRM are used here.
+ * The tag each website form's leads get in GHL: the same name as the form's tab in the dashboard's Leads screen
+ * (Estimate form / Service form / Contact form / Booking form / Career form), so the CRM and the dashboard group leads
+ * the same way. GHL stores tags in lower case. Only tags that already exist in the CRM are applied (contact-sync.ts).
  */
 export const FORM_TAGS: Record<string, string> = {
-  'contact-us': 'contact us form',
-  'get-a-estimate': 'get an estimation form',
+  'get-a-estimate': 'estimate form',
+  'home-estimate': 'estimate form',
   'service-estimate': 'service form',
-  'home-estimate': 'start new project form',
-  career: 'job-application',
+  'contact-us': 'contact form',
+  booking: 'booking form',
+  career: 'career form',
 };
 
 /**

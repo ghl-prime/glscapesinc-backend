@@ -145,7 +145,7 @@ const updateContact = (
 
 /**
  * GHL's "Contact Tag added" trigger fires only when a contact gets a tag it did not have. A returning lead already has
- * its form's tag ("get an estimation form", ...), so re-adding it alone would start no workflow. Taking that one tag
+ * its form's tag ("estimate form", ...), so re-adding it alone would start no workflow. Taking that one tag
  * off first makes the add that follows a real "tag added", and the form's workflow runs on every submission.
  * Other tags (e.g. website_new_lead) are left alone. Set GHL_RETRIGGER_FORM_TAG=false to turn this off.
  */
@@ -176,7 +176,7 @@ export const syncLeadToGhl = async (lead: CrmLead): Promise<CrmSyncResult> => {
     const values = leadFieldValues(lead);
     const customFields = customFieldInputs(fieldMap, values);
     const updateFields = customFieldInputs(fieldMap, values, 'update');
-    // Only tags that already exist in the CRM (e.g. "contact us form", "website_new_lead"); never a new one.
+    // Only tags that already exist in the CRM (e.g. "contact form", "website_new_lead"); never a new one.
     const { tags, dropped } = await onlyExistingTags(leadTags(lead));
     if (dropped.length) warnings.push(`Tags not in the CRM, not added: ${dropped.join(', ')}`);
     const noteExtra: string[] = [];

@@ -449,7 +449,7 @@ describe('syncLeadToGhl', () => {
   it.each([
     ['contact-us', 'contact form'],
     ['get-a-estimate', 'estimate form'],
-    ['home-estimate', 'estimate form'],
+    ['home-estimate', 'home estimate form'],
     ['service-estimate', 'service form'],
     ['booking', 'booking form'],
     ['career', 'career form'],

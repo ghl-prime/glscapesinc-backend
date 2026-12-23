@@ -34,6 +34,8 @@ const smtpProvider = (options: {
   host: string;
   port: number;
   secure: boolean;
+  /** Accept a self-signed certificate (turns the TLS certificate check off for this server only). */
+  allowSelfSigned?: boolean;
   user: string;
   pass: string;
 }): MailProvider => {
@@ -42,6 +44,7 @@ const smtpProvider = (options: {
     port: options.port,
     secure: options.secure,
     auth: { user: options.user, pass: options.pass },
+    ...(options.allowSelfSigned ? { tls: { rejectUnauthorized: false } } : {}),
     connectionTimeout: 15_000,
     greetingTimeout: 15_000,
     socketTimeout: 30_000,
@@ -101,13 +104,14 @@ const build = (input: {
   host?: string;
   port?: number;
   secure?: boolean;
+  allowSelfSigned?: boolean;
   user?: string;
   pass?: string;
   sendgridKey?: string;
 }): MailProvider | null => {
-  const { provider, host, port = 587, secure, user, pass, sendgridKey } = input;
+  const { provider, host, port = 587, secure, allowSelfSigned, user, pass, sendgridKey } = input;
   if (provider === 'smtp' && host && user && pass)
-    return smtpProvider({ host, port, secure: secure ?? port === 465, user, pass });
+    return smtpProvider({ host, port, secure: secure ?? port === 465, allowSelfSigned, user, pass });
   // Google shows app passwords in groups of four.
   if (provider === 'gmail' && user && pass)
     return smtpProvider({ host: 'smtp.gmail.com', port: 465, secure: true, user, pass: pass.replace(/\s+/g, '') });
@@ -128,6 +132,7 @@ const resolve = async (): Promise<Resolved | null> => {
         host: mail.host,
         port: mail.port,
         secure: mail.secure,
+        allowSelfSigned: mail.allowSelfSigned,
         user: mail.user,
         pass: mail.pass,
         sendgridKey: mail.sendgridKey,

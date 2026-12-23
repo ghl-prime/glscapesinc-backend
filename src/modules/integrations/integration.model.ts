@@ -13,6 +13,8 @@ const integrationSchema = new Schema(
       host: { type: String, default: '' },
       port: { type: Number, default: 587 },
       secure: { type: Boolean, default: false },
+      /** Skip the TLS certificate check (only for an SMTP server with a self-signed certificate). */
+      allowSelfSigned: { type: Boolean, default: false },
       user: { type: String, default: '' },
       passEnc: { type: String, default: '' },
       sendgridKeyEnc: { type: String, default: '' },

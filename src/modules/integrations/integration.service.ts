@@ -11,6 +11,7 @@ export interface MailConfig {
   host: string;
   port: number;
   secure: boolean;
+  allowSelfSigned: boolean;
   user: string;
   pass: string;
   sendgridKey: string;
@@ -35,6 +36,7 @@ const load = async (): Promise<IntegrationConfig> => {
       host: doc?.mail?.host ?? '',
       port: doc?.mail?.port ?? 587,
       secure: doc?.mail?.secure ?? false,
+      allowSelfSigned: doc?.mail?.allowSelfSigned ?? false,
       user: doc?.mail?.user ?? '',
       pass: decryptSecret(doc?.mail?.passEnc),
       sendgridKey: decryptSecret(doc?.mail?.sendgridKeyEnc),
@@ -84,6 +86,7 @@ const view = async () => {
       host: config.mail.host,
       port: config.mail.port,
       secure: config.mail.secure,
+      allowSelfSigned: config.mail.allowSelfSigned,
       user: config.mail.user,
       hasPass: Boolean(config.mail.pass),
       hasSendgridKey: Boolean(config.mail.sendgridKey),

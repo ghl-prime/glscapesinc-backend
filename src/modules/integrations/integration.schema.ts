@@ -16,6 +16,8 @@ export const integrationSchemas = {
         host: z.string().trim().max(200),
         port: z.number().int().min(1).max(65535),
         secure: z.boolean(),
+        /** Missing keeps the saved value. */
+        allowSelfSigned: z.boolean().optional(),
         user: z.string().trim().max(254),
         /** Empty / missing keeps the saved password. */
         pass: z.string().max(500).optional(),

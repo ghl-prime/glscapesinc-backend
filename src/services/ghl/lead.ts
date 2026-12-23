@@ -446,12 +446,13 @@ const tagText = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' 
 
 /**
  * The tag each website form's leads get in GHL: the same name as the form's tab in the dashboard's Leads screen
- * (Estimate form / Service form / Contact form / Booking form / Career form), so the CRM and the dashboard group leads
+ * (Estimate form / Service form / Contact form / Booking form / Career form; the home page's estimate form gets
+ * its own "home estimate form" tag), so the CRM and the dashboard group leads
  * the same way. GHL stores tags in lower case. Only tags that already exist in the CRM are applied (contact-sync.ts).
  */
 export const FORM_TAGS: Record<string, string> = {
   'get-a-estimate': 'estimate form',
-  'home-estimate': 'estimate form',
+  'home-estimate': 'home estimate form',
   'service-estimate': 'service form',
   'contact-us': 'contact form',
   booking: 'booking form',

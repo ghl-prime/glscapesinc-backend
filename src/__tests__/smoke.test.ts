@@ -19,6 +19,7 @@ import { pageSeoFields } from '@/modules/page-seo/page-seo.schema.js';
 import { projectFields } from '@/modules/projects/project.schema.js';
 import { redirectFields } from '@/modules/redirects/redirect.schema.js';
 import { serviceFields } from '@/modules/services/service.schema.js';
+import { customCodeSchemas } from '@/modules/settings/settings.schema.js';
 
 const seed = (name: string): unknown[] =>
   JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../../seed/data', name), 'utf8')) as unknown[];
@@ -62,6 +63,14 @@ describe('HTTP smoke', () => {
         body: '{}',
       });
       expect(bulk.status).toBe(401);
+      // custom code (scripts on every public page) is admin-only
+      expect((await fetch(`${base}/admin/settings/custom-code`)).status).toBe(401);
+      const customCode = await fetch(`${base}/admin/settings/custom-code`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ snippets: [] }),
+      });
+      expect(customCode.status).toBe(401);
     } finally {
       server.close();
     }
@@ -129,6 +138,36 @@ describe('bookings and contact', () => {
       website: 'http://spam.example',
     });
     expect(parsed).toMatchObject({ message: 'Hello', lastName: '', website: 'http://spam.example' });
+  });
+});
+
+describe('custom code', () => {
+  const body = customCodeSchemas.replace.body;
+  const gtm = {
+    name: 'Search Console',
+    placement: 'head',
+    code: '<meta name="google-site-verification" content="abc" />',
+    enabled: true,
+  };
+
+  it('accepts snippets for the three placements', () => {
+    const parsed = body.parse({
+      snippets: [gtm, { ...gtm, id: 'a1', placement: 'body-start' }, { ...gtm, placement: 'body-end', enabled: false }],
+    });
+    expect(parsed.snippets).toHaveLength(3);
+    expect(parsed.snippets[0]?.code).toBe(gtm.code);
+  });
+
+  it('enforces the limits, the placement list and unique ids', () => {
+    expect(body.safeParse({ snippets: Array.from({ length: 31 }, () => gtm) }).success).toBe(false);
+    expect(body.safeParse({ snippets: [{ ...gtm, code: 'x'.repeat(20_001) }] }).success).toBe(false);
+    expect(body.safeParse({ snippets: [{ ...gtm, code: 'x'.repeat(20_000) }] }).success).toBe(true);
+    expect(body.safeParse({ snippets: [{ ...gtm, name: 'n'.repeat(121) }] }).success).toBe(false);
+    expect(body.safeParse({ snippets: [{ ...gtm, name: '  ' }] }).success).toBe(false);
+    expect(body.safeParse({ snippets: [{ ...gtm, code: '   ' }] }).success).toBe(false);
+    expect(body.safeParse({ snippets: [{ ...gtm, placement: 'footer' }] }).success).toBe(false);
+    expect(body.safeParse({ snippets: [{ ...gtm, extra: 1 }] }).success).toBe(false);
+    expect(body.safeParse({ snippets: [{ ...gtm, id: 'x' }, { ...gtm, id: 'x' }] }).success).toBe(false);
   });
 });
 

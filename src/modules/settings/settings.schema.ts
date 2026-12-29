@@ -48,6 +48,45 @@ export const siteSettingsFields = z.object({
 });
 export type SiteSettingsInput = z.infer<typeof siteSettingsFields>;
 
+/** Custom code snippets (Settings -> Website -> Custom code), saved as one list. */
+export const CUSTOM_CODE_PLACEMENTS = ['head', 'body-start', 'body-end'] as const;
+export const CUSTOM_CODE_LIMITS = { snippets: 30, code: 20_000, name: 120 } as const;
+
+export const customCodeSnippet = z
+  .object({
+    /** Missing on a new snippet: the server assigns one. */
+    id: z
+      .string()
+      .trim()
+      .regex(/^[\w-]{1,64}$/, 'Invalid id')
+      .optional(),
+    name: z.string().trim().min(1, 'Enter a name').max(CUSTOM_CODE_LIMITS.name),
+    placement: z.enum(CUSTOM_CODE_PLACEMENTS),
+    code: z
+      .string()
+      .max(CUSTOM_CODE_LIMITS.code, `Code can be at most ${CUSTOM_CODE_LIMITS.code} characters`)
+      .refine((value) => value.trim().length > 0, 'Paste the code'),
+    enabled: z.boolean(),
+  })
+  .strict();
+export type CustomCodeInput = z.infer<typeof customCodeSnippet>;
+
+export const customCodeSchemas = {
+  replace: {
+    body: z
+      .object({
+        snippets: z
+          .array(customCodeSnippet)
+          .max(CUSTOM_CODE_LIMITS.snippets, `At most ${CUSTOM_CODE_LIMITS.snippets} snippets`)
+          .refine((list) => {
+            const ids = list.map((item) => item.id).filter(Boolean);
+            return new Set(ids).size === ids.length;
+          }, 'Snippet ids must be unique'),
+      })
+      .strict(),
+  },
+};
+
 export const settingsSchemas = {
   replace: { body: siteSettingsFields.strict() },
   patch: {

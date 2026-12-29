@@ -5,6 +5,18 @@ import { imageAssetSchema } from '@/core/db/shared-schemas.js';
 const phoneSchema = new Schema({ display: String, href: String }, { _id: false });
 const linkSchema = new Schema({ label: String, href: String, icon: String }, { _id: false });
 
+/** A code snippet placed on every public page (Settings -> Website -> Custom code). */
+const customCodeSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
+    placement: { type: String, enum: ['head', 'body-start', 'body-end'], required: true },
+    code: { type: String, required: true },
+    enabled: { type: Boolean, default: true },
+  },
+  { _id: false },
+);
+
 /**
  * Site-wide settings (`content/pages/site.json` -> `siteConfig` and `footerContent`): company name, phone, e-mail,
  * address, social profiles, footer copy and links. One document with key `site`.
@@ -40,6 +52,8 @@ const siteSettingsSchema = new Schema(
     themeColor: String,
     /** Footer block: { cta, about, usefulLinks, whatWeDo, legal, copyright, copyrightHref }. */
     footer: { type: Schema.Types.Mixed, default: {} },
+    /** Admin-managed snippets (GTM, verification tags, pixels, chat widgets); public pages get the enabled ones. */
+    customCode: { type: [customCodeSchema], default: [] },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true, versionKey: false, minimize: false },
